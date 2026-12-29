@@ -1,0 +1,6 @@
+src/daten/
+src/symbole.js
+app/
+assets/
+oeffentlich/
+*.md

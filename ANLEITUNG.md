@@ -17,6 +17,10 @@ Der Computer öffnet die App. Für das Tablet zeigt das Fenster eine https-Adres
 - Pflanzen und Böden je Epoche: `src/umgebung.js`
 - Bohrkern der Tieransicht: `src/kern.js` · Futter: `src/futter.js` · Wind und Blattmaterial: `src/natur.js`
 - Verhalten: `src/welt.js` · Bewegung: `src/bewegung.js`
+- Blinzeln, Blick, Kiefer: `src/gesicht.js`, Maße je Tier in `src/daten/augen.js`
+- Bildschirme: `src/seiten/` (Start, Weltkugel, Tier, Auswahl, Spiel, Quellen, Offline) · Farben und Bedienfelder: `src/app.css`
+- Offline: Die App lädt zuerst nur den Kern (3 MB). Der Knopf „Offline speichern“ auf dem Startbildschirm holt alles.
+- Einheitliche Schreibweise: `npx prettier --write src`
 - Klänge: gleichnamige mp3 in `assets/klang/` ersetzen
 
 Danach neu bauen: `npm run build`
