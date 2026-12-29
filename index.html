@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PALEOKLICK · klickwinkel apps</title>
+<meta name="description" content="PALEOKLICK von klickwinkel: 33 Urzeittiere in ihren Zeitaltern entdecken, als Hologramm ansehen und in AR füttern. Offline, ohne Konto, ohne Tracking.">
+<meta name="theme-color" content="#2B2659">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PaleoKlick">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="application-name" content="PaleoKlick">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body>
+<canvas id="cv" aria-label="3D-Ansicht"></canvas>
+<div id="app"></div>
+<main id="start"><div class="grund"></div><canvas id="morph" aria-hidden="true"></canvas><div class="mitte"><button id="figur" aria-label="PaleoKlick starten"></button><div class="sp-k">klickwinkel apps</div><h1 class="sp-w">PALEOKLICK</h1></div><img id="emblem" src="assets/bilder/emblem.webp" alt="" width="765" height="725"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>PALEOKLICK braucht JavaScript.</noscript>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>

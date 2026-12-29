@@ -1,0 +1,1 @@
+import sharp from 'sharp'; const [, , q, z] = process.argv; await Promise.all([['blatt', 82], ['rinde', 80], ['rinde_n', 78]].map(([n, k]) => sharp(`${q}/${n}.png`).webp({ quality: k, alphaQuality: 90 }).toFile(`${z}/${n}.webp`)));

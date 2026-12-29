@@ -1,0 +1,31 @@
+# PaleoKlick
+
+## Starten
+Terminal im App-Ordner öffnen und eingeben:
+
+```bash
+python3 tools/starten.py
+```
+
+Der Computer öffnet die App. Für das Tablet zeigt das Fenster eine https-Adresse im selben WLAN. Beim ersten Mal warnt der Browser vor dem eigenen Zertifikat: „Details“, dann „Website öffnen“. Danach Kamera und Bewegung erlauben.
+
+`index.html` per Doppelklick geht nicht, weil der Browser dann keine Modelle laden darf.
+
+## Ändern
+- Tiere, Texte, wer wen jagt: `src/daten/tiere.js`
+- Epochentexte: `src/daten/zeitalter.js`
+- Pflanzen und Böden je Epoche: `src/umgebung.js`
+- Bohrkern der Tieransicht: `src/kern.js` · Futter: `src/futter.js` · Wind und Blattmaterial: `src/natur.js`
+- Verhalten: `src/welt.js` · Bewegung: `src/bewegung.js`
+- Klänge: gleichnamige mp3 in `assets/klang/` ersetzen
+
+Danach neu bauen: `npm run build`
+
+## Prüfen
+- `node tests/alle.mjs 0 1` lädt und füttert alle 33 Tiere
+- `node tests/alle.mjs klang` prüft alle Klänge
+- `node tests/welten.mjs <ordner> 30 tyrannosaurus,triceratops` spielt eine Begegnung durch
+- `node tests/felsen.mjs tyrannosaurus,triceratops` misst, ob Tiere durch Felsen laufen
+- `node tests/start.mjs <ordner>` prüft Startbildschirm, Verwandlung, Rückweg und Quellen
+- `node tests/flug.mjs <bild.jpg> pteranodon` zeigt Landung und Start
+- `node tests/ansichten.mjs <ordner>` macht Bilder aller Ansichten
