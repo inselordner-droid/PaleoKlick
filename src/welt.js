@@ -290,7 +290,9 @@ class Wesen {
     if (a.art === 'mensch') return this.aktion(['umsehen', 'schnuppern'][(Math.random() * 2) | 0], 2.6);
     if (
       a.art === 'vogel' ||
-      ['dodo', 'moa'].includes(a.id) ||
+      ['dodo', 'moa'].includes(
+        a.id.split('_')[0]
+      ) ||
       a.art === 'flug'
     )
       L.push(['putzen', 3.2, 4]);

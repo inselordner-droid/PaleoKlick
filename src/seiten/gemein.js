@@ -48,7 +48,7 @@ export const kopf = (id, groesse, alt = '') =>
 let meldeUhr;
 export function melde(t) {
   const e = $('#toast');
-  const a = TIERE.find(a => t.startsWith(a.name));
+  const a = TIERE.filter(a => t.startsWith(a.name)).sort((a, b) => b.name.length - a.name.length)[0]; // „Allosaurus anax“ vor „Allosaurus“
   e.innerHTML = a ? kopf(a.id, 44) : '';
   e.append(t);
   e.classList.add('da');
