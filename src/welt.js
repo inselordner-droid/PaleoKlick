@@ -131,6 +131,8 @@ class Wesen {
     if (this.zustand !== z) {
       this.zustand = z;
       this.t = 0;
+      this.biss = 0;
+      this.fT = 0;
     }
     Object.assign(this, o);
   }
@@ -717,7 +719,8 @@ class Wesen {
           steh
         );
       z.blick = f.pos;
-      if (r.d < steh * 1.12 && Math.abs(r.dg) < 0.4) this.fressen(dt);
+      if (this.biss || (r.d < steh * 1.12 && Math.abs(r.dg) < 0.4))
+        this.fressen(dt); // ein begonnener Biss geht immer zu Ende
       else {
         this.fT = 0;
         if (this.t > 16) {
@@ -1189,7 +1192,7 @@ class Wesen {
       halt = this.maulZ * 0.8;
       z.blick = ziel;
       const d = ziel.distanceTo(this.pos);
-      if (d < this.maulZ * 1.25) this.fressen(dt);
+      if (this.biss || d < this.maulZ * 1.25) this.fressen(dt);
     } else if (Z === 'flucht') {
       v = this.vl;
       this.angst = Math.max(this.angst, 0.5);
