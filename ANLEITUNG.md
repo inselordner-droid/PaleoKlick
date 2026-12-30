@@ -29,6 +29,7 @@ Danach neu bauen: `npm run build`
 ## Prüfen
 - `node tests/alle.mjs 0 1` lädt und füttert alle 33 Tiere
 - `node tests/alle.mjs klang` prüft alle Klänge
+- `node tests/messen.mjs alle <aus.json>` misst für jedes Tier, ob Füße rutschen, einsinken oder schweben, ob Gelenke rucken und Haut reißt (`0/4` bis `3/4` als dritte Angabe teilt die Arbeit auf)
 - `node tests/welten.mjs <ordner> 30 tyrannosaurus,triceratops` spielt eine Begegnung durch
 - `node tests/felsen.mjs tyrannosaurus,triceratops` misst, ob Tiere durch Felsen laufen
 - `node tests/start.mjs <ordner> breit` (auch `hoch`, `handy`) prüft Startbildschirm, Verwandlung, Rückweg und Quellen

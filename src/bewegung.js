@@ -27,6 +27,10 @@ const a1 = new V3(),
   q1 = new Q4(),
   q2 = new Q4(),
   q3 = new Q4(),
+  q4 = new Q4(),
+  q5 = new Q4(),
+  q6 = new Q4(),
+  q7 = new Q4(),
   eu = new Euler();
 const huelle = (t, an, ab) => weich(0, an, t) * (1 - weich(ab, 1, t));
 
@@ -53,6 +57,53 @@ function bauchHoehe(wurzel, rumpf) {
   y.sort((a, b) => a - b);
   return (g.userData.bauch = y.length > 20 ? y[Math.floor(y.length * 0.03)] : undefined);
 }
+
+// Die Punkte der Haut, auf denen ein Fuß stehen kann: außenliegende Punkte von Mittelfuß, Fuß und Zehen, gemessen vom Fußgelenk aus.
+// Damit weiß jedes Bein genau, wo seine Sohle ist, egal wie der Fuß gekippt wird.
+function sohlenPunkte(wurzel, namen, gelenk, rund = 100) {
+  const netze = [];
+  wurzel.traverse(o => o.isSkinnedMesh && netze.push(o));
+  if (!netze.length || netze.some(n => !n.userData.ruhe)) return [];
+  const lager = (netze[0].geometry.userData.sohlen ||= {});
+  const name = namen.join();
+  if (lager[name]) return lager[name];
+  const gruppen = [[], [], []],
+    v = new V3();
+  for (const netz of netze) {
+    const { position: P, skinIndex: J, skinWeight: W } = netz.geometry.attributes,
+      nr = namen.map(n => netz.skeleton.bones.findIndex(b => b.name === n));
+    for (let i = 0; i < P.count; i++) {
+      const w = [0, 0, 0];
+      for (let c = 0; c < 4; c++) {
+        const g = nr.indexOf(J.getComponent(i, c));
+        if (g >= 0) w[g] += W.getComponent(i, c);
+      }
+      const s = w[0] + w[1] + w[2];
+      if (s < 0.5) continue;
+      v.fromBufferAttribute(P, i).applyMatrix4(netz.userData.ruhe).sub(gelenk);
+      gruppen[w.indexOf(Math.max(...w))].push({ p: v.clone(), w: w.map(x => x / s) });
+    }
+  }
+  const aus = new Set();
+  for (const g of gruppen)
+    if (g.length)
+      for (let t = -rund; t <= rund; t += 20)
+        for (const x of [-1.5, -0.5, 0, 0.5, 1.5]) {
+          const y = -Math.cos(t * RAD),
+            z = Math.sin(t * RAD);
+          let b = null,
+            m = -1e9;
+          for (const e of g) {
+            const d = e.p.x * x + e.p.y * y + e.p.z * z;
+            if (d > m) ((m = d), (b = e));
+          }
+          aus.add(b);
+        }
+  return (lager[name] = [...aus]);
+}
+// Fuß ist gerade beim Scharren, Kratzen oder Aufrichten in der Luft
+const freiesBein = (p, b) => (b.hinten ? p.kratz && b.s === Math.sign(p.kratz) : p.auf > 0.01 || (p.scharr && b.s > 0));
+const wickel = x => x - TAU * Math.round(x / TAU);
 
 export class Bewegung {
   constructor(wurzel, clips, art) {
@@ -120,6 +171,22 @@ export class Bewegung {
         R = kette(pre + 'R');
       if (L.length === 4) this.baueBeine(L, R, h);
     }
+    for (const b of this.beine) {
+      const z = this.zehen[b.hinten ? 'H' : 'V'][b.s > 0 ? 0 : 1],
+        g = this.k[b.c[3]].r;
+      b.sohle = sohlenPunkte(wurzel, [this.k[b.c[2]].n, this.k[b.c[3]].n, this.k[z]?.n], g);
+      b.mR = this.k[b.c[2]].r.clone().sub(g);
+      // Abrollpunkt: Zehengelenk oder, wo es keins gibt, die Fußspitze
+      b.T =
+        z !== undefined
+          ? this.k[z].r.clone().sub(g)
+          : b.sohle.reduce((m, e) => (e.p.z > m.z && e.p.y < g.y * -0.3 ? e.p : m), new V3()).clone();
+      b.q2 = new Q4().setFromUnitVectors(b.d2, a1.copy(b.refM).negate());
+      b.q3 = new Q4().setFromUnitVectors(b.d3, b.refT);
+      b.kippG = b.zeheG = b.zwG = b.yaw = b.yawVon = b.mehr = 0;
+      // Lange Zehen hängen beim Schwingen weniger, sonst müsste der Fuß viel zu hoch steigen
+      b.zart = kl((0.24 * b.H) / Math.max(0.01, ...b.sohle.map(e => e.p.z)), 0.3, 1);
+    }
     this.becken = this.k[0].r.clone();
     const hb = this.beine[0];
     this.H = hb ? hb.H : art.laenge * (this.typ === 'schlange' ? 0.045 : 0.15);
@@ -129,10 +196,21 @@ export class Bewegung {
       0,
       ...this.beine.map(b => {
         const h = this.k[b.c[0]].r;
-        return Math.hypot(h.y - b.ruhe.y - b.refM.y * b.lm, h.z - b.ruhe.z - b.refM.z * b.lm) - 0.95 * (b.l1 + b.l2);
+        return Math.hypot(h.y - b.ruhe.y - b.refM.y * b.lm, h.z - b.ruhe.z - b.refM.z * b.lm) - 0.965 * (b.l1 + b.l2);
       })
     );
-    if (this.typ !== 'flug' && fehlt > 0.06 * this.H) this.becken.y -= Math.min(fehlt, 0.15 * this.H);
+    if (this.typ !== 'flug' && fehlt > 0) this.becken.y -= Math.min(fehlt, 0.15 * this.H);
+    // So weit kann das kürzeste Bein nach vorn und hinten ausgreifen, wenn der Körper leicht einfedert
+    this.weite = 9e9;
+    for (const b of this.beine) {
+      const h = this.k[b.c[0]].r,
+        l = 0.955 * (b.l1 + b.l2),
+        y = h.y + this.becken.y - this.k[0].r.y - b.ruhe.y - b.refM.y * b.lm - 0.09 * this.H,
+        c = b.ruhe.z + b.refM.z * b.lm - h.z;
+      b.mitte = b.hinten ? -0.6 * Math.max(0, c - 0.06 * this.H) : -c * 0.7; // Vorderbeine schwingen im Gehen gleichmäßig um die Schulter
+      this.weite = Math.min(this.weite, Math.sqrt(Math.max(l * l - y * y, 0.09 * l * l)) + 0.35 * b.lm - Math.abs(c + b.mitte) * 0.5);
+    }
+    this.weite = Math.max(this.weite, 0.2 * this.H);
     const box = this.k.reduce(
       (m, j) => {
         m.min.min(j.r);
@@ -240,9 +318,11 @@ export class Bewegung {
       return [{ i, d: d.normalize() }];
     });
     let hoch = null;
+    // Langhalssaurier trugen den Schwanz frei über dem Boden, ältere Modelle lassen ihn schleifen
+    const heb = kette === this.schwanz && this.vb === gangVon('dreadnoughtus') && this.k[kette.at(-1)].r.y < 0.5 * this.k[0].r.y;
     for (const { i, d } of teile) {
       const flach = Math.hypot(d.x, d.z),
-        steigung = Math.atan2(d.y, flach);
+        steigung = Math.atan2(d.y, flach) * (heb ? 0.45 : 1);
       hoch = hoch === null ? steigung : hoch + kl(steigung - alt, -knick * this.fs, knick * this.fs);
       alt = steigung;
       const neu = new V3(0, Math.sin(hoch), Math.sign(d.z) * Math.cos(hoch)),
@@ -250,7 +330,7 @@ export class Bewegung {
       aus.push([i, vor.clone().invert().multiply(q)]);
       vor.copy(q);
     }
-    const krumm = Math.abs(schief) > lang * 0.06 || (knick < 1 && teile.length && Math.abs(hoch - alt) > 0.25);
+    const krumm = heb || Math.abs(schief) > lang * 0.06 || (knick < 1 && teile.length && Math.abs(hoch - alt) > 0.25);
     return krumm && this.typ !== 'mensch' ? aus : [];
   }
   baueBeine(L, R, hinten) {
@@ -706,7 +786,14 @@ export class Bewegung {
       Fr = (v * v) / (G * H),
       lam = H * 2.3 * Math.pow(Math.max(Fr, 0.012), 0.3) * (this.vb.lam ?? 1),
       min = this.vb.min ?? (this.typ === 'spreiz' ? 0.54 : this.schwer > 0.72 || this.art.schwer ? 0.46 : 0.3);
-    return { lam, duty: kl(0.7 - 0.25 * Math.sqrt(Fr), min, 0.74), Fr };
+    let duty = kl(0.7 - 0.25 * Math.sqrt(Fr), min, 0.74),
+      l = lam;
+    // Kein Bein soll weiter ausgreifen, als es lang ist: Erst wird der Bodenkontakt kürzer, dann werden die Schritte schneller
+    if (l * duty > 2 * this.weite) {
+      duty = Math.max(min < 0.4 ? min * mix(1, 0.62, weich(1, 5, Fr)) : min, (2 * this.weite) / l);
+      l = Math.min(l, (2 * this.weite) / duty);
+    }
+    return { lam: l, duty, Fr };
   }
   landtier(dt, p, z) {
     const w = this.w,
@@ -717,6 +804,7 @@ export class Bewegung {
       s = this.zeit;
     const eff = Math.hypot(v, w.w * (this.vierbein ? this.koerperL * 0.55 : H * 0.22)),
       g = this.gang(eff),
+      _ = Math.abs(w.w) > 0.02 && (g.lam = Math.min(g.lam, (eff * 0.5) / (Math.abs(w.w) * g.duty))), // beim Drehen kleine Schritte, damit sich kein Fuß verdreht
       geht = weich(0.015, 0.12, eff / Math.sqrt(G * H)),
       renn = weich(0.55, 0.42, g.duty);
     const rennt = kl((0.5 - g.duty) / 0.14);
@@ -728,7 +816,10 @@ export class Bewegung {
     this.renn = rennt;
     const leg = w.lieg * (1 - kl(geht * 3)),
       auf = p.auf;
-    if (eff > 0.01 * Math.sqrt(G * H)) this.phase += (dt * eff) / g.lam;
+    if (eff > 0.01 * Math.sqrt(G * H))
+      this.phase +=
+        (dt * (T === 'flug' ? Math.max(eff, Math.abs(w.w) * H * 0.7) : eff)) /
+        (T === 'flug' && this.clips.gehen ? (this.clipLam ??= this.clipSchritt()) : g.lam);
     const f = this.phase * TAU,
       d2 = g.duty * PI;
     // Körperschwingung
@@ -752,7 +843,7 @@ export class Bewegung {
       0.72 * auf;
     p.halsN += renn * (this.vierbein ? 0.06 * tiefK - 0.12 * (1 - tiefK) : 0.16) - 0.1 * leg;
     p.schwH = 0.22 * renn * (1 - this.schwer * 0.5);
-    p.hoch -= H * (0.035 * kl(g.Fr * 1.5) + 0.16 * p.duck + 0.05 * auf) + this.liegTief * leg;
+    p.hoch -= H * (0.035 * kl(g.Fr * 1.5) + 0.16 * p.duck + 0.05 * auf) + (this.liegTief - (this.liegHoch ||= 0)) * leg;
     if (T === 'flug' && !this.hatStand && this.beine[0]) {
       p.hoch += this.beine[0].stand * (1 - fl);
       p.nick -= 0.5 * (1 - fl);
@@ -856,15 +947,17 @@ export class Bewegung {
       cw = weich(0, 0.6, fl);
       ct = s * (cn === 'fliegen' ? 1.15 : 1);
     } else if (!cn && this.clips.ruhe && this.typ === 'flug') {
-      cn = geht > 0.3 ? 'gehen' : 'ruhe';
+      cn = v > 0.05 * Math.sqrt(G * H) ? 'gehen' : 'ruhe';
       cw = 1;
-      ct = geht > 0.3 ? this.phase * this.clips.gehen.d : s;
+      ct = cn === 'gehen' ? this.phase * this.clips.gehen.d : s;
     }
     this.clipMix(dt, cn, cw, ct);
     if (T === 'vogel' || T === 'flug') this.fluegelHaltung(dt, p, fl);
     if (T === 'flug' && this.mimik) this.mimik.u.uFalte.value = 0.78 * (1 - weich(0.05, 0.7, fl));
     this.fk();
-    const bw = (1 - this.clipA * (this.typ === 'flug' ? 1 : 0.92)) * (1 - weich(0.05, 0.5, fl));
+    if (w.reich > 0.01) this.greife(w.reich); // vor den Beinen, weil sich die Brust mitbewegt
+    // Auch bei aufgenommenen Bewegungen wie dem Brüllen bleiben die Füße am Boden stehen
+    const bw = (this.typ === 'flug' ? 1 - this.clipA : 1) * (1 - weich(0.05, 0.5, fl));
     if (this.beine.length) {
       if (bw > 0.01) this.beinIK(dt, g, eff, geht, bw);
       else
@@ -894,22 +987,52 @@ export class Bewegung {
         }
       }
     }
-    if (w.reich > 0.01) this.greife(w.reich);
-    if (n && fl < 0.5) this.aufDenBoden(this.schwanz);
-    if (this.ruessel.length) this.aufDenBoden(this.ruessel, 1);
+    if (n && fl < 0.5) this.aufDenBoden(dt, this.schwanz);
+    if (this.ruessel.length) this.aufDenBoden(dt, this.ruessel, 1);
+    if (T === 'flug' && this.hatStand && fl < 0.3) {
+      this.aufSohlen(1 - weich(0, 0.3, fl));
+      if (this.clipA > 0.1) this.clipFuss(dt, this.clipA * (1 - weich(0, 0.3, fl)));
+    }
+    if (this.arme[0].length) this.armeFrei(dt);
+    if (leg > 0.2) {
+      // Angewinkelte Beine und Bauch liegen auf dem Boden, nicht darin
+      let u = 1e9;
+      for (const b of this.beine) {
+        const c = [b.c[0], b.c[1]].map(i => this.k[i]);
+        for (const { p: q, w: g } of (b.schenkel ??= sohlenPunkte(
+          this.wurzel,
+          c.map(j => j.n),
+          c[1].r,
+          180
+        ))) {
+          let y = 0;
+          c.forEach((j, i) => g[i] && (y += g[i] * (a3.copy(q).add(c[1].r).sub(j.r).applyQuaternion(j.mq).y + j.mp.y)));
+          u = Math.min(u, y);
+        }
+      }
+      if (u < 1e8) this.liegHoch = nah(this.liegHoch, kl(this.liegHoch - u - 0.012 * H, 0, 0.07 * H), 4, dt);
+    }
     this.muskeln();
     this.kieferHaltung(p);
   }
-  aufDenBoden(S, vorn) {
+  aufDenBoden(dt, S, vorn) {
     // Schwanz und Rüssel liegen auf dem Boden auf, statt hindurchzugehen
     const n = S.length,
       nr = this.L * 0.012;
     for (let i = 0; i < n; i++) {
       const j = this.k[S[i]],
         e = i + 1 < n ? this.k[S[i + 1]] : this.k[j.kinder.at(-1)];
-      if (!e || e.mp.y > nr * (1 + 2 * (1 - i / n))) continue;
-      const l = e.t.length(),
-        h = kl((nr * (1 + 2 * (1 - i / n)) - e.mp.y) / l, 0, vorn ? 0.9 : 0.5);
+      if (!e) continue;
+      let h = Math.min(e.mp.y, j.mp.y) > 0.35 * this.H ? 0 : kl((nr * (1 + 2 * (1 - i / n)) - e.mp.y) / e.t.length(), 0, 0.9);
+      // Auch die Haut und lange Schwanzfedern bleiben über dem Boden
+      if (!vorn && j.mp.y < 0.6 * this.H)
+        for (const { p } of (j.haut ??= sohlenPunkte(this.wurzel, [j.n], j.r, 180))) {
+          const y = a3.copy(p).applyQuaternion(j.mq).y + j.mp.y - 0.002 * this.H,
+            d = Math.hypot(a3.x, a3.z);
+          if (y < 0 && a3.z < -0.3 * d && d > 0.02 * this.H) h = Math.max(h, Math.min(0.9, -y / d));
+        }
+      h = j.heb = this.erst ? h : nah(j.heb || 0, h, 14, dt);
+      if (h < 1e-4) continue;
       q1.setFromAxisAngle(a1.set(vorn ? -1 : 1, 0, 0), h);
       q2.multiplyQuaternions(q1, j.mq);
       j.lq.copy(q3.copy(this.k[j.p].mq).invert().multiply(q2));
@@ -995,21 +1118,197 @@ export class Bewegung {
   armHaltung(p, s, f, geht) {
     this.arme.forEach((c, si) => {
       if (!c.length) return;
-      const S = si ? -1 : 1;
+      const zu = this.armZu?.[si] || 0,
+        fe = this.art.federarm; // Arme mit langen Federn legen sich wie Flügel nach hinten an
       this.dreh(
         c[0],
         0.06 * Math.sin(s * this.takt * 0.9 + si) +
           0.08 * Math.sin(f + si * PI) * geht -
           0.25 * p.maul +
-          0.5 * p.arm -
-          0.3 * (this.renn || 0),
+          0.5 * p.arm +
+          (fe ? 1.5 : 1) * zu -
+          (fe ? -0.35 : 0.3) * (this.renn || 0),
         0,
         0
       );
-      this.dreh(c[1], -0.08 * Math.sin(s * this.takt * 0.7 + si * 2) - 0.2 * p.maul - 0.7 * p.arm - 0.35 * (this.renn || 0), 0, 0);
+      this.dreh(
+        c[1],
+        -0.08 * Math.sin(s * this.takt * 0.7 + si * 2) -
+          0.2 * p.maul -
+          0.7 * p.arm -
+          (fe ? -0.25 : 1.7) * zu -
+          (fe ? 0 : 0.35) * (this.renn || 0),
+        0,
+        0
+      );
       if (c[2]) this.dreh(c[2], 0.1 * Math.sin(s * this.takt + si), 0, 0);
       if (c[3]) this.dreh(c[3], 0.12 * Math.sin(s * this.takt * 0.8 + si * 1.7) + 0.35 * p.maul - 0.3 * p.arm, 0, 0); // Finger
     });
+  }
+
+  // Arme bleiben über dem Boden: Beim Hinlegen und tiefen Bücken klappen sie an wie Vogelflügel
+  armeFrei(dt) {
+    this.armZu ??= [0, 0];
+    this.arme.forEach((c, si) => {
+      if (!c.length) return;
+      let u = 9e9;
+      for (let i = 1; i < c.length; i++) u = Math.min(u, this.k[c[i]].mp.y);
+      const teile = c.slice(-3).map(i => this.k[i]),
+        g = teile.at(-1).r;
+      for (const { p, w } of (this.armHaut ??= [])[si] ||
+        (this.armHaut[si] = sohlenPunkte(
+          this.wurzel,
+          teile.map(j => j.n),
+          g,
+          180
+        ))) {
+        let y = 0;
+        teile.forEach((j, i) => w[i] && (y += w[i] * (a3.copy(p).add(g).sub(j.r).applyQuaternion(j.mq).y + j.mp.y)));
+        u = Math.min(u, y);
+      }
+      u -= 0.03 * this.H;
+      const fehlt = -u / (this.armL ??= c.reduce((x, i) => x + this.k[i].tip.length(), 0));
+      this.armZu[si] = nah(this.armZu[si], kl(this.armZu[si] + fehlt * 1.5), fehlt > 0 ? 16 : 3, dt);
+    });
+  }
+  // Wie weit kommt das Tier mit einem Durchlauf der aufgenommenen Gehbewegung? Gemessen am Fuß, solange er den Boden berührt.
+  clipSchritt() {
+    const m = this.clips.gehen,
+      n = 48,
+      l = [],
+      alt = this.k.map(j => j.lq.clone()),
+      wz = this.wz.clone();
+    this.wz.copy(this.becken);
+    for (let i = 0; i < n; i++) {
+      for (const j of this.k) j.lq.identity();
+      for (const [ix, ti, va] of m.q) this.k[ix].lq.fromArray(va, Math.min(ti.length - 1, Math.floor((i / n) * ti.length)) * 4);
+      this.fk();
+      l.push(this.beine.map(b => this.k[this.k[b.c[3]].kinder[0]].mp.clone()));
+    }
+    this.k.forEach((j, i) => j.lq.copy(alt[i]));
+    this.wz.copy(wz);
+    // Solange der Fuß nach vorn wandert, schwingt er, sonst steht er (die Aufnahme kann mehrere Schritte enthalten)
+    let v = 0;
+    this.beine.forEach((b, bi) => {
+      const z = i => l[((i % n) + n) % n][bi].z,
+        vor = l.map((_, i) => z(i + 1) - z(i)),
+        d = vor.filter(x => x < 0).sort((x, y) => y - x),
+        rauf = i => [0, 1, 2, 3].some(j => vor[(i + j) % n] > 0) && [0, 1, 2, 3].some(j => vor[(i + n - j) % n] > 0); // kurzes Zögern gehört dazu
+      b.clip = [];
+      for (let i = 0; i < n; i++) {
+        if (!rauf(i) || rauf((i + n - 1) % n)) continue;
+        let e = i;
+        while (rauf(e % n) && e < i + n) e++;
+        if (z(e) - z(i) > 0.1 * this.H) b.clip.push({ ab: i / n, luft: (e - i) / n });
+      }
+      v -= (d[d.length >> 1] || 0) / this.beine.length;
+    });
+    return kl(v * n, 0.3 * this.H, 6 * this.H);
+  }
+  // Tiefster Hautpunkt eines Fußes
+  sohleTief(b) {
+    let u = 1e9;
+    const e = [b.c[2], b.c[3], this.zehen[b.hinten ? 'H' : 'V'][b.s > 0 ? 0 : 1]].map(i => this.k[i]),
+      g = this.k[b.c[3]].r;
+    for (const { p, w: ge } of b.sohle) {
+      let y = 0;
+      e.forEach((j, i) => j && ge[i] && (y += ge[i] * (a3.copy(p).add(g).sub(j.r).applyQuaternion(j.mq).y + j.mp.y)));
+      u = Math.min(u, y);
+    }
+    return u;
+  }
+  // Aufgenommener Gang: Der stehende Fuß bleibt genau an seinem Platz, der schwingende hebt richtig ab
+  clipFuss(dt, w) {
+    const ph = this.ct / (this.clips.gehen?.d || 1);
+    // Der Körper sinkt so weit, dass die stehenden Beine den Boden mit gebeugtem Knie erreichen
+    this.wz.y -= (this.clipTief ??= 0) * w;
+    this.fk();
+    let mangel = -1;
+    for (const b of this.beine) {
+      if (!b.sohle.length) continue;
+      const v = (b.versatz ||= new V3()),
+        von = (b.versatzVon ||= new V3()),
+        _ = (b.halt ||= new V3()),
+        fuss = this.k[b.c[3]].mp,
+        geht = b.clip && this.cn === 'gehen' && this.clipA > 0.5,
+        q = geht ? Math.min(1, ...b.clip.map(c => ((((ph - c.ab) % 1) + 1) % 1) / c.luft)) : 1;
+      let heb = 0;
+      let steigt = false;
+      if (!geht) {
+        // Im Stand bleiben die Füße stehen. Dreht sich das Tier, setzt es einen nach dem anderen um
+        if (!b.fest && !b.setzt) this.zuWelt(a5.copy(fuss).add(v), b.halt);
+        b.fest = true;
+        if (!b.setzt) {
+          this.zuModell(b.halt, a5);
+          v.copy(a5)
+            .sub(fuss)
+            .setY(0)
+            .clampLength(0, 0.3 * this.H);
+          if (v.length() > 0.07 * this.H && !this.beine.some(x => x.setzt)) {
+            b.setzt = 1e-4;
+            von.copy(v);
+          }
+        }
+        if (b.setzt) {
+          const u = (b.setzt += dt / 0.35);
+          steigt = u < 1;
+          v.copy(von).multiplyScalar(1 - weich(0, 1, u));
+          heb = 0.05 * this.H * Math.sin(PI * kl(u));
+          if (!steigt) {
+            b.setzt = 0;
+            b.fest = false;
+          }
+        }
+      } else if (q < 1) {
+        if (!b.schwebt) von.copy(v);
+        v.copy(von).multiplyScalar(1 - weich(0, 0.7, q));
+        heb = 0.06 * this.H * Math.sin(PI * q);
+        b.fest = false;
+      } else {
+        if (!b.fest) this.zuWelt(a5.copy(fuss).add(v), b.halt);
+        b.fest = true;
+        this.zuModell(b.halt, a5);
+        v.copy(a5)
+          .sub(fuss)
+          .setY(0)
+          .clampLength(0, 0.3 * this.H);
+      }
+      if (geht) b.setzt = 0;
+      b.schwingt = steigt || q < 1;
+      b.schwebt = q < 1;
+      const m = this.schiebeBein(b, a5.set(v.x, heb - this.sohleTief(b), v.z).multiplyScalar(w));
+      if (q >= 1 || q > 0.8) mangel = Math.max(mangel, m);
+    }
+    this.clipTief = nah(this.clipTief, kl(this.clipTief + mangel, 0, 0.05 * this.H), mangel > 0 ? 14 : 2, dt);
+  }
+  // Verschiebt den Fuß und beugt dafür Hüfte und Knie, alle übrigen Drehungen bleiben
+  schiebeBein(b, um) {
+    const [h, k, f] = b.c.map(i => this.k[i]),
+      l1 = k.mp.distanceTo(h.mp),
+      l2 = f.mp.distanceTo(k.mp),
+      Qf = q6.copy(f.mq),
+      ziel = a4.copy(f.mp).add(um).sub(h.mp),
+      pol = a6.copy(k.mp).sub(h.mp),
+      weit = ziel.length(),
+      d = kl(weit, Math.abs(l1 - l2) * 1.02, 0.995 * (l1 + l2));
+    ziel.normalize();
+    pol.addScaledVector(ziel, -pol.dot(ziel)).normalize();
+    const ca = kl((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    pol.multiplyScalar(Math.sqrt(1 - ca * ca) * l1).addScaledVector(ziel, ca * l1);
+    ziel.multiplyScalar(d).sub(pol).normalize();
+    q5.setFromUnitVectors(a3.copy(k.mp).sub(h.mp).normalize(), pol.normalize()).multiply(h.mq);
+    this.dreheAuf(b.c[0], q5, 1);
+    q5.setFromUnitVectors(a3.copy(f.mp).sub(k.mp).normalize(), ziel).multiply(k.mq);
+    this.dreheAuf(b.c[1], q5, 1);
+    this.dreheAuf(b.c[2], Qf, 1);
+    return weit - 0.97 * (l1 + l2);
+  }
+  // Stellt ein Tier mit aufgenommener Bewegung genau auf seine Sohlen
+  aufSohlen(w) {
+    const u = Math.min(...this.beine.map(b => this.sohleTief(b)));
+    if (u > 1e8) return;
+    this.wz.y -= u * w;
+    this.fk();
   }
 
   clipMix(dt, name, ziel, t) {
@@ -1077,16 +1376,20 @@ export class Bewegung {
       steht = eff < 0.012 * Math.sqrt(G * H),
       f0 = steht ? 0 : eff / g.lam,
       st = g.lam * g.duty;
+    if (this.stand && !steht) this.phase = g.duty + 0.02; // Losgehen: das erste Bein hebt sofort ab
+    this.stand = steht;
     if (this.erst)
       for (const b of B) {
         this.zuWelt(b.ruhe, b.anker);
         b.schwingt = false;
         b.q = 0;
+        b.yaw = this.gier;
+        b.kippG = b.zeheG = b.zwG = b.mehr = 0;
       }
     const trab = this.vierbein ? weich(0.35, 0.75, g.Fr) * (this.vb.trab ?? 1 - kl((this.schwer - 0.7) * 4)) : 0,
       hebK = this.vb.heb ?? 1;
     const jemand = B.some(b => b.schwingt);
-    let mangel = 0;
+    let mangel = -H;
     B.forEach((b, i) => {
       const li = b.s > 0 ? 0 : 0.5;
       const gl = this.gal || 0;
@@ -1098,18 +1401,22 @@ export class Bewegung {
       const ph = (((this.phase - b.off) % 1) + 1) % 1,
         soll = ph >= g.duty;
       this.zuModell(b.anker, a1);
-      const abw = Math.hypot(a1.x - b.ruhe.x, a1.z - b.ruhe.z);
+      const abw = Math.hypot(a1.x - b.ruhe.x, a1.z - b.ruhe.z - b.mitte * geht),
+        dreh = Math.abs(wickel(b.yaw - this.gier));
       if (!b.schwingt) {
-        if (!steht && soll && ph < g.duty + (1 - g.duty) * 0.7) {
+        const hinten = a1.z - b.ruhe.z - b.mitte * geht < -(st * 0.5 + 0.1 * H);
+        if (!steht && ((soll && ph < g.duty + (1 - g.duty) * 0.7) || (hinten && ph > 0.3))) {
           b.schwingt = true;
           b.q = 0;
           b.von.copy(b.anker);
-          b.dauer = kl((1 - g.duty) / f0, 0.1, 1.4 * Math.sqrt(H));
+          b.yawVon = b.yaw;
+          b.dauer = kl((1 - ph) / f0, 0.04, 1.4 * Math.sqrt(H));
           b.kippAb = b.kipp;
-        } else if ((steht && abw > H * 0.1 && !B.some(x => x.schwingt)) || abw > H * 1.25) {
+        } else if ((steht && (abw > H * 0.1 || dreh > 0.25) && !B.some(x => x.schwingt)) || abw > H * 1.25) {
           b.schwingt = true;
           b.q = 0;
           b.von.copy(b.anker);
+          b.yawVon = b.yaw;
           b.dauer = kl(0.42 * Math.sqrt(H), 0.12, 0.9);
           b.kippAb = b.kipp;
         }
@@ -1126,15 +1433,16 @@ export class Bewegung {
         a2.copy(b.ruhe);
         if (!steht) {
           const vor = Math.min(st * 0.5, H * 0.62);
-          a2.z += vor * kl(w.v / Math.max(eff, 0.01), -1, 1);
+          a2.z += b.mitte * geht + vor * kl(w.v / Math.max(eff, 0.01), -1, 1);
           a2.applyAxisAngle(AY, kl(((w.w * g.duty) / Math.max(f0, 0.1)) * 0.5, -0.4, 0.4));
         }
         this.zuWelt(a2, b.nach);
-        b.nach.y = b.ruhe.y;
-        const e = q * q * (3 - 2 * q);
+        const e = weich(0, 1, Math.pow(q, mix(1, 0.8, kl(g.Fr)))); // je schneller, desto zügiger wird das Bein nach vorn gezogen
         b.anker.lerpVectors(b.von, b.nach, e);
         const lo = H * mix(0.1, 0.2, kl(g.Fr)) * hebK * (1 - 0.45 * this.schwer) * kl(0.35 + b.von.distanceTo(b.nach) / H);
-        hebe = lo * Math.sin(PI * Math.pow(q, 0.8));
+        hebe = lo * Math.pow(Math.sin(PI * Math.pow(q, 0.85)), 1.4);
+        // Der Fuß dreht sich in der Luft schon in die Richtung, in die der Körper beim Auftreten schaut
+        b.yaw = b.yawVon + wickel(this.gier + kl(steht ? 0 : (w.w * g.duty * 0.5) / Math.max(f0, 0.1), -0.35, 0.35) - b.yawVon) * e;
         const kf =
           (this.typ === 'mensch' ? 0.55 : mix(1.05, this.vierbein ? 0.22 : 0.45, this.schwer)) *
           (this.vb.kipp ?? 1) *
@@ -1143,44 +1451,118 @@ export class Bewegung {
           mix(b.kippAb || 0, 0, weich(0, 0.4, q)) +
           kf * Math.sin(PI * weich(0, 0.92, q)) -
           0.16 * weich(0.7, 0.92, q) * (1 - weich(0.92, 1, q));
-        zehe = kipp * 0.75 * (1 - weich(0.75, 1, q));
-        kralle = 0.75 * Math.sin(PI * weich(0.02, 0.8, q)) * (this.typ === 'mensch' ? 0.3 : plump);
+        zehe = kipp * 0.75 * (1 - weich(0.75, 1, q)) * b.zart;
+        kralle = 0.75 * Math.sin(PI * weich(0.02, 0.8, q)) * (this.typ === 'mensch' ? 0.3 : plump) * b.zart;
         if (q >= 1) {
           b.schwingt = false;
           b.anker.copy(b.nach);
           this.schritte.push({ p: b.anker.clone(), kraft: this.art.masse, v: eff });
         }
       } else {
-        const lag = (b.ruhe.z - a1.z) / (H * 0.5);
+        const lag = (b.ruhe.z + b.mitte * geht - a1.z) / (H * 0.5);
         kipp = weich(0.3, 1.25, lag) * (this.typ === 'mensch' ? 0.75 : mix(0.75, 0.4, this.schwer));
         zehe = kipp * 0.42 * plump;
-        kralle = -zehe * 0.95;
-        hebe = Math.sin(zehe) * this.k[b.c[3]].tip.length() * 0.9;
-      } // Abrollen über die Zehen
-      if (lg > 0.01) kipp = mix(kipp, this.typ === 'spreiz' ? 0 : b.hinten ? 1.15 : -0.9, lg);
-      b.kipp = kipp;
+        kralle = -zehe;
+      } // Abrollen über die Zehen: Die Zehen bleiben flach liegen, die Ferse hebt sich
+      if (lg > 0.01) kipp = mix(kipp, this.typ === 'spreiz' ? 0 : b.hinten ? -1.2 : 1.1, lg); // im Liegen: hinten liegt der Lauf flach mit der Ferse nach hinten, vorn klappt die Hand unter
+      {
+        const t = this.erst ? 1 : 1 - Math.exp((-dt * 11) / (steht ? 0.4 * Math.sqrt(H) : Math.min(b.schwingt ? b.dauer : 9, g.duty / f0)));
+        b.zwG += (zehe + kralle - b.zwG) * t; // Zehen gegenüber dem Boden
+        kipp = b.kippG += (kipp - b.kippG) * t;
+        zehe = b.zeheG += (zehe - b.zeheG) * t;
+        kralle = b.zwG - zehe;
+      }
+      const ze = this.zehen[b.hinten ? 'H' : 'V'][b.s > 0 ? 0 : 1],
+        hu = this.k[b.c[0]].mp;
+      const Qy = q4.setFromAxisAngle(AY, kl(wickel(b.yaw - this.gier), -0.6, 0.6)),
+        Qf = q5.copy(Qy).multiply(q1.setFromAxisAngle(AX, zehe)).multiply(b.q3),
+        Qz = q6.copy(Qf);
+      if (ze !== undefined) Qz.multiply(q1.setFromAxisAngle(AX, kralle));
+      const m = a2,
+        Qm = q7,
+        stelle = k => {
+          Qm.copy(Qy).multiply(q1.setFromAxisAngle(AX, k * (b.hinten ? 1 : 0.85)));
+          m.copy(b.refM).applyQuaternion(Qm).multiplyScalar(b.lm);
+          Qm.multiply(b.q2);
+        };
       // Ziel im Modellraum
       this.zuModell(b.anker, a1);
-      a1.y = b.ruhe.y + hebe;
+      const Tf = a5.copy(b.T).applyQuaternion(Qf);
+      a4.copy(b.T).applyQuaternion(q1.copy(Qy).multiply(b.q3)).sub(Tf);
+      a1.x += a4.x;
+      a1.z += a4.z;
+      if (b.hinten) a1.z += lg * b.lm * 0.9; // die Füße liegen vor der Hüfte, die Ferse darunter
+      a1.y = b.ruhe.y;
+      stelle(kipp);
+      {
+        // Reicht das Bein nach hinten nicht, hebt sich die Ferse, wie bei heutigen Tieren
+        // In der Luft klingt das weich ab
+        const l = mix(0.9, 0.84, kl(g.Fr)) * (b.l1 + b.l2),
+          weg = k => (stelle(k), a4.copy(a1).add(m).distanceTo(hu));
+        let o = b.schwingt ? kipp + b.mehr * (1 - weich(0, 0.45, b.q)) : kipp;
+        const d0 = b.schwingt ? 0 : weg(kipp);
+        if (geht > 0 && lg < 0.01 && !freiesBein(this.p, b) && d0 > l) {
+          // je weiter der Körper über den Fuß hinaus ist, desto stärker
+          o =
+            kipp +
+            Math.max(0, mix(1.15, 0.6, this.schwer) - kipp) *
+              (1 - Math.exp(-1.6 * ((d0 - l) / (mix(0.5, 0.7, kl(g.Fr)) * b.lm)) ** 2)) *
+              geht *
+              weich(-0.02, 0.18, (hu.z - a1.z) / H);
+        }
+        // Bei Säulenbeinen steckt der Mittelfuß in der Sohle: weiter als bis zu deren Rand kippt er nicht
+        const gr = (b.kippMax ??= this.kippGrenze(b)),
+          x = o / gr;
+        if (x > 0.6) o = gr * (0.6 + 0.4 * (1 - Math.exp((0.6 - x) / 0.4)));
+        stelle(o);
+        if (!b.schwingt) b.mehr = o - kipp;
+        b.kipp = kipp;
+      }
+      if (b.sohle.length) {
+        // Tiefster Punkt der Haut an diesem Fuß: genau er berührt den Boden
+        let u = 1e9;
+        for (const { p, w: g } of b.sohle) {
+          let y = 0;
+          if (g[0]) y += g[0] * (a3.copy(p).sub(b.mR).applyQuaternion(Qm).y + m.y);
+          if (g[1]) y += g[1] * a3.copy(p).applyQuaternion(Qf).y;
+          if (g[2]) y += g[2] * (a3.copy(p).sub(b.T).applyQuaternion(Qz).y + Tf.y);
+          if (y < u) u = y;
+        }
+        a1.y = hebe - u;
+      } else a1.y = b.ruhe.y + hebe;
+      if (hebe > 0) {
+        // Der Fuß hebt sich nur so weit, wie sich das Bein falten lässt, ohne dass das Knie über die Hüfte steigt
+        const hoch = a1.y,
+          eng = y => {
+            a4.set(a1.x, y, a1.z).add(m).sub(hu);
+            const d = Math.max(a4.length(), Math.abs(b.l1 - b.l2) * 1.02 + 1e-5),
+              ca = kl((b.l1 * b.l1 + d * d - b.l2 * b.l2) / (2 * b.l1 * d), -1, 1);
+            a4.normalize();
+            const px = a6.copy(b.pol).addScaledVector(a4, -b.pol.dot(a4)).normalize().y;
+            return Math.max(ca * a4.y + Math.sqrt(1 - ca * ca) * px + 0.12, 0.42 - d / (b.l1 + b.l2)) > 0;
+          };
+        if (eng(hoch)) {
+          let u = 0,
+            o = 1;
+          for (let i = 0; i < 9; i++) eng(hoch - hebe * (1 - (u + o) / 2)) ? (o = (u + o) / 2) : (u = (u + o) / 2);
+          a1.y = hoch - hebe * (1 - u);
+        }
+      }
       this.sonderBein(b, a1);
-      const m = a2.copy(b.refM).applyAxisAngle(AX, kipp * (b.hinten ? 1 : 0.85));
-      const kn = a3.copy(a1).addScaledVector(m, b.lm);
-      const hu = this.k[b.c[0]].mp,
-        dir = a4.subVectors(kn, hu);
+      const kn = a3.copy(a1).add(m);
+      const dir = a4.subVectors(kn, hu);
       let d = dir.length();
       {
         /* Das Bein streckt sich weich und nie ganz durch, sonst schnappt das Gelenk */ const l = b.l1 + b.l2,
-          ab = kl(b.ruheStreckung, 0.9, 0.965) * l,
+          ab = 0.965 * l,
           rest = 0.995 * l - ab;
-        if (d > ab) {
-          const w = ab + rest * (1 - Math.exp(-(d - ab) / rest));
-          mangel = Math.max(mangel, (d - w) * (b.schwingt ? 0.5 * weich(0.6, 1, b.q) : 1));
-          d = w;
-        }
+        if (!b.schwingt || b.q > 0.85) mangel = Math.max(mangel, d - ab - 0.3 * rest);
+        if (d > ab) d = ab + rest * (1 - Math.exp(-(d - ab) / rest));
       }
       d = Math.max(d, Math.abs(b.l1 - b.l2) * 1.02 + 1e-5);
       dir.normalize();
-      const pol = a5.copy(b.pol).addScaledVector(dir, -b.pol.dot(dir)).normalize();
+      const pol = a5.copy(b.pol).addScaledVector(AY, lg); // im Liegen zeigen Knie und Ellbogen nach oben
+      pol.addScaledVector(dir, -pol.dot(dir)).normalize();
       const ca = kl((b.l1 * b.l1 + d * d - b.l2 * b.l2) / (2 * b.l1 * d), -1, 1),
         sa = Math.sqrt(1 - ca * ca);
       const knie = a6
@@ -1191,24 +1573,45 @@ export class Bewegung {
       ziel2.copy(hu).addScaledVector(dir, d);
       this.seg(b.c[0], b.d0, a1.copy(knie).sub(hu), bw);
       this.seg(b.c[1], b.d1, a1.copy(ziel2).sub(knie), bw);
-      this.seg(
-        b.c[2],
-        b.d2,
-        a1
-          .copy(b.refM)
-          .applyAxisAngle(AX, kipp * (b.hinten ? 1 : 0.85))
-          .negate(),
-        bw
-      );
-      this.seg(b.c[3], b.d3, a1.copy(b.refT).applyAxisAngle(AX, zehe), bw);
-      const ze = this.zehen[b.hinten ? 'H' : 'V'][b.s > 0 ? 0 : 1];
+      this.dreheAuf(b.c[2], Qm, bw);
+      this.dreheAuf(b.c[3], Qf, bw);
       if (ze !== undefined) {
         this.k[ze].lq.setFromAxisAngle(AX, kralle * bw);
         this.fk(ze);
       }
     });
-    this.drop = nah(this.drop, Math.min(mangel, H * 0.12), mangel > this.drop ? 16 : 3, dt);
+    // Je länger der Schritt, desto tiefer federt der Körper, damit das Bein beim Aufsetzen und Abstoßen reicht
+    let tief = 0;
+    if (!steht)
+      for (const b of B) {
+        const h = this.k[b.c[0]].r,
+          l = 0.955 * (b.l1 + b.l2),
+          x = Math.min(st * 0.5, H * 0.62) * geht + b.ruhe.z + b.mitte * geht + b.refM.z * b.lm - h.z,
+          y = h.y + (this.beckenY ?? this.becken.y) - this.k[0].r.y - b.ruhe.y - b.refM.y * b.lm;
+        tief = Math.max(tief, y - Math.sqrt(Math.max(l * l - x * x, 0.4 * l * l)));
+      }
+    this.tief = this.erst ? tief : nah(this.tief, Math.min(tief, H * 0.16), 6, dt);
+    this.rest = nah(this.rest || 0, kl((this.rest || 0) + mangel, 0, H * 0.18), mangel > 0 ? 24 : 5, dt);
+    this.drop = this.tief + this.rest;
+    this.f0 = f0;
     this.becken.y = (this.beckenY ??= this.becken.y) - this.drop;
+  }
+  // Wie weit sich die Ferse heben darf, bevor die Haut des Mittelfußes tiefer liegt als Fuß und Zehen
+  kippGrenze(b) {
+    let boden = 1e9;
+    const Tf = a5.copy(b.T).applyQuaternion(b.q3),
+      f = ({ p, w }) =>
+        (w[1] ? w[1] * a3.copy(p).applyQuaternion(b.q3).y : 0) + (w[2] ? w[2] * (a3.copy(p).sub(b.T).applyQuaternion(b.q3).y + Tf.y) : 0);
+    for (let k = 0; k < 1.3; k += 0.05) {
+      q1.setFromAxisAngle(AX, k * (b.hinten ? 1 : 0.85));
+      const m = a6.copy(b.refM).applyQuaternion(q1).multiplyScalar(b.lm);
+      q1.multiply(b.q2);
+      let u = 1e9;
+      for (const e of b.sohle) u = Math.min(u, f(e) + (e.w[0] ? e.w[0] * (a3.copy(e.p).sub(b.mR).applyQuaternion(q1).y + m.y) : 0));
+      if (!k) boden = u;
+      else if (u < boden - 0.02 * this.H) return Math.max(0.12, k - 0.05);
+    }
+    return 2;
   }
   sonderBein(b, z) {
     const p = this.p,
@@ -1233,6 +1636,13 @@ export class Bewegung {
       );
       z.lerp(a2, weich(0, 0.8, e));
     }
+  }
+  // Knochen auf eine feste Drehung im Modellraum stellen
+  dreheAuf(ix, q, w) {
+    const j = this.k[ix];
+    q1.copy(this.k[j.p].mq).invert().multiply(q);
+    w < 0.99 ? j.lq.slerp(q1, w) : j.lq.copy(q1);
+    this.fk(ix);
   }
   seg(ix, von, zu, w) {
     const j = this.k[ix],
@@ -1547,18 +1957,21 @@ export class Bewegung {
     const A = (this.kurve = nah(this.kurve ?? 0.62, mix(0.62, 0.46, m), 0.8, dt)),
       wl = (TAU / (L * 0.44)) * 1,
       kos = 1 - (A * A) / 4;
-    this.weg = (this.weg || 0) + (w.v * dt) / kos;
+    this.weg = (this.weg || 0) + (w.v * dt) / kos + Math.abs(w.w) * dt * L * 0.12;
+    this.gierU = (this.gierU || 0) + (this.erst ? 0 : wickel(this.gier - this.gierAlt)); // ohne Sprung bei einer vollen Drehung
     // Verlauf der Blickrichtung merken, damit der Schwanz der Spur des Kopfes folgt
     const sp = (this.spur ||= []);
     if (this.erst) sp.length = 0;
-    if (!sp.length || this.weg - sp[0][0] > L * 0.012) sp.unshift([this.weg, this.gier]);
+    if (!sp.length || this.weg - sp[0][0] > L * 0.012) sp.unshift([this.weg, this.gierU]);
     if (sp.length > 60) sp.length = 60;
     const kurs = c => {
       if (c >= 0) return kl(((w.w || 0) * c) / Math.max(w.v, L * 0.06), -1.1, 1.1) * 0.8;
       const d = this.weg + c;
       let i = 0;
       while (i < sp.length - 1 && sp[i][0] > d) i++;
-      return kl(Math.atan2(Math.sin(sp[i][1] - this.gier), Math.cos(sp[i][1] - this.gier)), -1.6, 1.6);
+      const [d1, g1] = i ? sp[i - 1] : [this.weg, this.gierU],
+        [d0, g0] = sp[i];
+      return kl(mix(g0, g1, kl((d - d0) / Math.max(1e-6, d1 - d0))) - this.gierU, -1.6, 1.6);
     };
     const vorn = k[this.kopf].r.z;
     const richtung = c => {
