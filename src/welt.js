@@ -43,6 +43,7 @@ class Wesen {
     this.bw = new Bewegung(modell.szene, modell.clips, art);
     this.L = art.laenge * s;
     this.r = this.L * (art.art === 'mensch' ? 0.3 : art.raum === 'luft' ? 0.16 : 0.24);
+    this.reichZ = Math.max(0.02, this.bw.reichZ * s); // so weit vorn frisst es vom Boden
     this.maulZ = Math.max(0.02, this.bw.k[this.bw.kopfTip ?? this.bw.kopf].r.z * s);
     this.pos = new V();
     this.gier = zuf(0, 6);
@@ -285,7 +286,12 @@ class Wesen {
         ['liegen', 0, a.art === 'mensch' ? 0 : 2],
       ];
     if (a.art === 'mensch') return this.aktion(['umsehen', 'schnuppern'][(Math.random() * 2) | 0], 2.6);
-    if (a.art === 'vogel' || ['dodo', 'moa'].includes(a.id) || a.art === 'flug') L.push(['putzen', 3.2, 4]);
+    if (
+      a.art === 'vogel' ||
+      ['dodo', 'moa'].includes(a.id) ||
+      a.art === 'flug'
+    )
+      L.push(['putzen', 3.2, 4]);
     if (!vier && a.masse > 300) L.push(['kratzen', 2.2, 2]);
     if (vier && (a.horn || a.hieb)) L.push(['scharren', 2.4, 3]);
     if (a.riese && vier && !a.horn) L.push(['aufrichten', 5.5, 2]);
@@ -703,7 +709,7 @@ class Wesen {
       }
     } else if (Z === 'futter') {
       const f = this.happen,
-        steh = a.art === 'mensch' ? 0.5 * this.s : this.maulZ * (this.bw.halsL > this.bw.H * 1.6 ? 0.85 : 0.93),
+        steh = a.art === 'mensch' ? 0.5 * this.s : this.reichZ * (this.bw.halsL > this.bw.H * 1.6 ? 0.9 : 0.93),
         r = this.lenke(
           f.pos,
           this.pos.distanceTo(f.pos) > this.L * 2 ? Math.max(this.vl * 0.75, this.vg * 1.5) : Math.min(this.vl * 0.55, this.vg * 2.6),
@@ -736,7 +742,7 @@ class Wesen {
     else if (Z === 'wehren') this.wehre(dt);
     else if (this.grast) {
       const h = this.grast,
-        st = this.maulZ * 0.9,
+        st = this.reichZ * 0.9,
         r = this.lenke(h, this.vg, dt, st);
       if (r.d < st * 1.15) {
         z.reich = t3.set(h.x, h.y + Math.sin(this.t * 1.6) * 0.1 * this.L * 0.1, h.z).clone();

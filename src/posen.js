@@ -46,7 +46,7 @@ window.bogen = async (ids, spalten, B = 240) => {
       const n = Math.round((s.t || 2) * 60);
       if (s.akt) {
         for (let i = 0; i < 60; i++) {
-          if (s.reich) z.reich = new THREE.Vector3(0, s.reich * bw.H, bw.k[bw.kopfTip].r.z * (s.rz ?? 0.9));
+          if (s.reich) z.reich = new THREE.Vector3(0, s.reich * bw.H, bw.reichZ * (s.rz ?? 0.9));
           bw.update(1 / 60, z);
         }
         bw.spiele(s.akt, s.dauer || 1.6);
@@ -58,7 +58,7 @@ window.bogen = async (ids, spalten, B = 240) => {
         bw.pos.copy(pos);
         bw.gier = gier;
         if (s.reich !== undefined) {
-          z.reich = z.reich || new THREE.Vector3(0, Math.max(0.02, s.reich * bw.H), pos.z + bw.k[bw.kopfTip].r.z * (s.rz ?? 0.9));
+          z.reich = z.reich || new THREE.Vector3(0, Math.max(0.02, s.reich * bw.H), pos.z + bw.reichZ * (s.rz ?? 0.9));
         }
         bw.update(1 / 60, z);
       }
@@ -151,7 +151,7 @@ window.portraet = async (id, kopf, W, H) => {
     const k = v.copy(bw.k[bw.kopf].mp).lerp(bw.k[bw.kopfTip].mp, 0.4).clone(),
       kl = bw.k[bw.kopf].r.distanceTo(bw.k[bw.kopfTip].r);
     k.applyMatrix4(inv);
-    const g = Math.max(kl * 1.15, a.laenge * (a.art === 'mensch' ? 0.12 : a.raum === 'wasser' ? 0.2 : 0.1));
+    const g = Math.max(kl * 1.15, a.laenge * (a.art === 'mensch' ? 0.12 : a.raum === 'wasser' ? 0.2 : a.art === 'schlange' ? 0.04 : a.riese ? 0.045 : 0.1));
     x0 = k.x - g;
     x1 = k.x + g;
     y0 = k.y - g * 1.05;
@@ -173,4 +173,76 @@ window.portraet = async (id, kopf, W, H) => {
   c.updateProjectionMatrix();
   r.render(sc, c);
   return r.domElement.toDataURL('image/webp', 0.86);
+};
+// Köpfe oder ganze Tiere groß: spalten = [{maul, lid, wi, hoch, ganz, v, t, luft, schlag, …}]
+window.nah = async (ids, spalten, B = 230) => {
+  const o = document.createElement('canvas'),
+    x2 = o.getContext('2d'),
+    P = 5;
+  o.width = spalten.length * P * B;
+  o.height = Math.ceil(ids.length / P) * B;
+  if (spalten.length > 2) o.width = spalten.length * B;
+  if (spalten.length > 2) o.height = ids.length * B;
+  r.setScissorTest(false);
+  r.setClearColor(0x9fb2c4, 1);
+  r.setSize(B, B);
+  r.setViewport(0, 0, B, B);
+  for (let n = 0; n < ids.length; n++) {
+    const a = TIER[ids[n]],
+      m = await tierModell(a.id),
+      sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x887766, 2.4));
+    const d = new THREE.DirectionalLight(0xffffff, 2.2);
+    d.position.set(2, 4, 3);
+    sc.add(d, m.szene);
+    for (let c = 0; c < spalten.length; c++) {
+      const s = spalten[c],
+        bw = new Bewegung(m.szene, m.clips, a),
+        pos = new THREE.Vector3();
+      bw.phase = 0;
+      bw.zeit = 3;
+      bw.setze(pos, 0);
+      if (s.akt) bw.spiele(s.akt, s.dauer || 1.6);
+      const v = (s.v || 0) * (s.lauf ? a.lauf : a.geh);
+      for (let i = 0; i < (s.t || 1) * 60; i++) {
+        pos.z += v / 60;
+        bw.pos.copy(pos);
+        if (s.lid && bw.mimik) ((bw.mimik.t = 0.08 * bw.mimik.takt), (bw.mimik.bis = 9));
+        bw.update(1 / 60, {
+          v,
+          w: s.w || 0,
+          luft: s.luft ?? 0,
+          schlag: s.schlag,
+          maul: s.maul || 0,
+          liegen: s.liegen || 0,
+          flare: s.flare || 0,
+        });
+      }
+      m.szene.position.copy(pos);
+      m.szene.updateMatrixWorld(true);
+      const k = bw.k[bw.kopf],
+        t = bw.k[bw.kopfTip],
+        l = k.r.distanceTo(t.r),
+        g = s.ganz ? a.laenge * s.ganz : l * (s.auge ? 0.16 : 0.85),
+        z =
+          s.auge && bw.augen[0] !== undefined
+            ? bw.k[bw.augen[0]].mp.clone().add(pos)
+            : s.ganz
+              ? pos.clone().setY(s.y ?? bw.H * 0.6)
+              : k.mp.clone().lerp(t.mp, 0.45).add(pos),
+        wi = ((s.wi ?? 70) * Math.PI) / 180,
+        cam = new THREE.OrthographicCamera(-g, g, g, -g, 0.001, a.laenge * 20);
+      cam.position.copy(z).add(new THREE.Vector3(Math.sin(wi), s.hoch ?? 0.12, Math.cos(wi)).normalize().multiplyScalar(a.laenge * 5));
+      cam.lookAt(z);
+      r.render(sc, cam);
+      const i = n * (spalten.length > 2 ? 0 : 1);
+      if (spalten.length > 2) x2.drawImage(r.domElement, c * B, n * B, B, B);
+      else x2.drawImage(r.domElement, ((i % P) * spalten.length + c) * B, Math.floor(i / P) * B, B, B);
+      bw.k.forEach(j => {
+        j.b.quaternion.identity();
+        j.b.position.copy(j.t);
+      });
+    }
+  }
+  return o.toDataURL('image/png');
 };

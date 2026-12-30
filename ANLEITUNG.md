@@ -18,6 +18,7 @@ Der Computer öffnet die App. Für das Tablet zeigt das Fenster eine https-Adres
 - Bohrkern der Tieransicht: `src/kern.js` · Futter: `src/futter.js` · Wind und Blattmaterial: `src/natur.js`
 - Verhalten: `src/welt.js` · Bewegung: `src/bewegung.js`
 - Blinzeln, Blick, Kiefer: `src/gesicht.js`, Maße je Tier in `src/daten/augen.js`
+- Vorbilder aus der heutigen Tierwelt (Gangart, Schrittlänge, Gleiten): `src/daten/gang.js`
 - Bildschirme: `src/seiten/` (Start, Weltkugel, Tier, Auswahl, Spiel, Quellen, Offline) · Farben und Bedienfelder: `src/app.css`
 - Offline: Die App lädt zuerst nur den Kern (3 MB). Der Knopf „Offline speichern“ auf dem Startbildschirm holt alles.
 - Einheitliche Schreibweise: `npx prettier --write src`
@@ -30,6 +31,7 @@ Danach neu bauen: `npm run build`
 - `node tests/alle.mjs klang` prüft alle Klänge
 - `node tests/welten.mjs <ordner> 30 tyrannosaurus,triceratops` spielt eine Begegnung durch
 - `node tests/felsen.mjs tyrannosaurus,triceratops` misst, ob Tiere durch Felsen laufen
-- `node tests/start.mjs <ordner>` prüft Startbildschirm, Verwandlung, Rückweg und Quellen
+- `node tests/start.mjs <ordner> breit` (auch `hoch`, `handy`) prüft Startbildschirm, Verwandlung, Rückweg und Quellen
 - `node tests/flug.mjs <bild.jpg> pteranodon` zeigt Landung und Start
+- `node tests/koepfe.mjs <bild.png> tyrannosaurus,yi '[{"maul":0},{"maul":1}]'` zeigt Köpfe groß (nach `node tools/build.mjs --dev`)
 - `node tests/ansichten.mjs <ordner>` macht Bilder aller Ansichten

@@ -1,6 +1,7 @@
 // Bewegungsmodell: Alle Tiere haben dasselbe Skelettschema (Ruhedrehung = Identität, +Z vorn, +Y oben, +X links, Meter).
 // Gangarten entstehen aus Beinlänge und Tempo (Froude-Zahl nach Alexander), Füße bleiben beim Auftreten am Boden stehen.
 import { Mimik } from './gesicht.js';
+import { gangVon } from './daten/gang.js';
 import * as THREE from 'three';
 const { Vector3: V3, Quaternion: Q4, Euler } = THREE;
 const PI = Math.PI,
@@ -57,6 +58,7 @@ export class Bewegung {
   constructor(wurzel, clips, art) {
     this.art = art;
     this.typ = art.art;
+    this.vb = gangVon(art.id); // Vorbild aus der heutigen Tierwelt
     const T = this.typ;
     this.k = [];
     this.i = {};
@@ -99,6 +101,14 @@ export class Bewegung {
     this.zehen = { H: [this.i.zehHL, this.i.zehHR], V: [this.i.zehVL, this.i.zehVR] };
     this.muskel = { H: [this.i.musHL, this.i.musHR], V: [this.i.musVL, this.i.musVR] };
     this.atemK = this.i.atem;
+    this.zunge = kette('z');
+    this.schulter = [this.i.schL, this.i.schR];
+    this.lider = ['lidOL', 'lidOR', 'lidUL', 'lidUR'].map(n => this.i[n]);
+    this.augen = [this.i.augeL, this.i.augeR];
+    // Weiche Stellen (Bauch, Keulen, Kehle): schwingen dem Körper gedämpft nach
+    this.weich = this.k.flatMap((j, i) =>
+      j.n.startsWith('jig') ? [{ i, q: new V3(), v: new V3(), a: new V3(), o: new V3(), da: false }] : []
+    );
     this.k.forEach(j => (j.tip = j.kinder.length ? this.k[j.kinder[0]].t.clone() : new V3(0, 0, 0.1)));
     this.beine = [];
     this.hatStand = (clips || []).some(c => c.name === 'ruhe');
@@ -112,7 +122,7 @@ export class Bewegung {
     }
     this.becken = this.k[0].r.clone();
     const hb = this.beine[0];
-    this.H = hb ? hb.H : art.laenge * 0.15;
+    this.H = hb ? hb.H : art.laenge * (this.typ === 'schlange' ? 0.045 : 0.15);
     this.vierbein = this.beine.length === 4;
     // Reicht ein Bein im Modell nicht bis zum Boden, steht das Tier etwas tiefer, statt den Fuß nachzuziehen
     const fehlt = Math.max(
@@ -142,6 +152,7 @@ export class Bewegung {
         wurzel,
         this.rumpf.map(i => this.k[i].n)
       ) ?? this.H * 0.5;
+    this.clipA = 0;
     this.halsL = 0;
     {
       let v = null;
@@ -151,6 +162,14 @@ export class Bewegung {
         v = r;
       }
     }
+    // So weit vorn liegt Futter am Boden bequem: lange, hoch getragene Hälse strecken sich nach vorn, statt sich einzurollen
+    this.reichZ = (() => {
+      const kt = this.k[this.kopfTip ?? this.kopf].r;
+      if (!this.hals.length) return kt.z;
+      const a = this.k[this.hals[0]].r,
+        l = this.halsL; // Hals mit Kopf
+      return Math.max(kt.z, a.z + 0.86 * Math.sqrt(Math.max(0, l * l - a.y * a.y)));
+    })();
     this.clips = {};
     for (const c of clips || []) {
       const m = {};
@@ -422,7 +441,8 @@ export class Bewegung {
     w.v = nah(w.v, z.v || 0, 5, dt);
     w.w = nah(w.w, z.w || 0, 6, dt);
     w.luft = nah(w.luft, z.luft || 0, 3.5, dt);
-    w.schlag = nah(w.schlag ?? 1, z.schlag ?? 0.6, 3, dt);
+    const ruhig = this.vb.gleiten ? 0.5 : this.vb.segeln ? 0.75 : 1; // Gleiter und Segler schlagen selten, nur beim Steigen und Landen kräftig
+    w.schlag = nah(w.schlag ?? 1, (z.schlag ?? 0.6) > 0.8 ? 0.7 + 0.3 * ruhig : (z.schlag ?? 0.6) * ruhig, 3, dt);
     w.steig = nah(w.steig, z.neig || 0, 3, dt);
     w.duck = nah(w.duck || 0, z.ducken || 0, 5, dt);
     w.angst = nah(w.angst || 0, z.angst || 0, 4, dt);
@@ -477,12 +497,14 @@ export class Bewegung {
     else if (T === 'ammonit') this.ammonit(dt, p);
     else if (T === 'assel') this.assel(dt, p);
     else if (T === 'lappen') this.lappen(dt, p);
+    else if (T === 'schlange') this.schlange(dt, p, z);
     else this.landtier(dt, p, z);
     if (inWasser) this.kopfUndMaul(dt, p, z);
     // Zeichnen
     const s = this.zeit;
     for (const j of k) j.b.quaternion.copy(j.lq);
     k[0].b.position.copy(this.wz);
+    this.feinheiten(dt, p);
     if (this.atemK !== undefined) {
       this.az = (this.az || 0) + dt * this.takt * mix(1.7, 5.2, w.puste);
       const a = Math.sin(this.az) * mix(0.035, 0.085, w.puste);
@@ -545,6 +567,7 @@ export class Bewegung {
         p.halsN += -0.35 * z + 0.3 * v;
         p.vor += this.H * (0.22 * v - 0.08 * z);
         p.maul = Math.max(p.maul, u < 0.45 ? weich(0.05, 0.32, u) : 0);
+        p.schnapp = u;
         p.kopfG += v * 0.22 * s(A.t * 24);
         break;
       }
@@ -681,8 +704,8 @@ export class Bewegung {
   gang(v) {
     const H = this.H,
       Fr = (v * v) / (G * H),
-      lam = H * 2.3 * Math.pow(Math.max(Fr, 0.012), 0.3),
-      min = this.typ === 'spreiz' ? 0.54 : this.schwer > 0.72 || this.art.schwer ? 0.46 : 0.3;
+      lam = H * 2.3 * Math.pow(Math.max(Fr, 0.012), 0.3) * (this.vb.lam ?? 1),
+      min = this.vb.min ?? (this.typ === 'spreiz' ? 0.54 : this.schwer > 0.72 || this.art.schwer ? 0.46 : 0.3);
     return { lam, duty: kl(0.7 - 0.25 * Math.sqrt(Fr), min, 0.74), Fr };
   }
   landtier(dt, p, z) {
@@ -699,7 +722,9 @@ export class Bewegung {
     const rennt = kl((0.5 - g.duty) / 0.14);
     this.duty = g.duty;
     const tiefK = kl((this.k[this.kopf].r.y / H - 0.75) * 1.6, 0.35, 1),
-      gal = (this.gal = this.vierbein && T !== 'spreiz' ? weich(1.1, 2.3, g.Fr) * (1 - kl((this.schwer - 0.8) * 9)) : 0);
+      gal = (this.gal = this.vierbein
+        ? weich(1.1, 2.3, g.Fr) * (this.vb.galopp ?? (T === 'spreiz' ? 0 : 1 - kl((this.schwer - 0.8) * 9)))
+        : 0);
     this.renn = rennt;
     const leg = w.lieg * (1 - kl(geht * 3)),
       auf = p.auf;
@@ -708,12 +733,15 @@ export class Bewegung {
       d2 = g.duty * PI;
     // Körperschwingung
     const bob = Math.cos(2 * (f - d2));
-    const A = H * (mix(0.012, 0.035, kl(g.Fr)) + 0.035 * rennt) * (1 - 0.5 * this.schwer) * geht;
+    const A = H * (mix(0.012, 0.035, kl(g.Fr)) + 0.035 * rennt) * (1 - 0.5 * this.schwer) * geht * (this.vb.wippe ?? 1);
     const atem = Math.sin(s * this.takt * 1.7 + 1);
     this.atem = atem;
     p.hoch += (bob * mix(1, -1, rennt) * (1 - gal) - Math.cos(f - 0.35 * TAU) * gal * 1.5) * A + atem * H * 0.004;
-    p.seit += Math.cos(f - d2) * H * 0.018 * geht * (T === 'spreiz' ? 0.3 : 1);
-    p.roll += Math.cos(f - d2) * (this.art.watschel ? 0.11 : 0.022) * geht;
+    const wiege = this.vb.wiege ?? 1;
+    p.seit += Math.cos(f - d2) * H * 0.018 * geht * (T === 'spreiz' ? 0.3 : 1) * wiege;
+    p.roll += Math.cos(f - d2) * (this.art.watschel ? 0.11 : 0.022) * geht * wiege;
+    // Kopf nickt mit jedem Schritt: Pflanzenfresser senken ihn, wenn die Vorderfüße aufsetzen, Vögel halten den Blick ruhig
+    p.kopfN += (this.vb.nick ?? 0) * Math.sin(2 * f + (this.vierbein ? 0.9 : 0)) * geht * (1 - gal) * (1 - 0.5 * rennt);
     p.gier += Math.sin(f - d2) * 0.05 * geht * (this.vierbein ? 0.5 : 1);
     p.nick +=
       (this.vierbein ? 0 : 0.05 * renn) +
@@ -758,7 +786,7 @@ export class Bewegung {
     // Wirbelsäule
     const R = this.rumpf,
       nR = R.length,
-      wel = T === 'spreiz' ? 0.13 : this.vierbein ? 0.03 : 0,
+      wel = this.vb.wel ?? (T === 'spreiz' ? 0.13 : this.vierbein ? 0.03 : 0),
       fr = this.fr; // Kurvenlage wie beim Radfahren
     this.dreh(
       0,
@@ -807,6 +835,16 @@ export class Bewegung {
       );
     }
     this.halsHaltung(dt, p, z, geht, f, bob);
+    // Schulterblatt gleitet auf dem Brustkorb vor und zurück und verlängert so den Schritt
+    this.schulter.forEach((ix, si) => {
+      const b = this.beine.find(b => !b.hinten && b.s === (si ? -1 : 1));
+      if (ix === undefined || !b) return;
+      this.zuModell(b.anker, a1);
+      const vor = this.erst ? 0 : kl((a1.z - b.ruhe.z) / (H * 0.5), -1, 1) * geht;
+      this.schWeg ??= [0, 0];
+      this.schWeg[si] = nah(this.schWeg[si], vor, 14, dt);
+      this.dreh(ix, -this.schWeg[si] * (this.vb.schulter ?? 0.1), 0, 0);
+    });
     for (const [i, q] of this.gerade) this.k[i].lq.premultiply(q);
     this.armHaltung(p, s, f, geht);
     // aufgenommene Bewegungen des Originalmodells
@@ -841,6 +879,14 @@ export class Bewegung {
           const h = weich(0.05, 0.6, fl) * (frei ? 1 : F);
           if (h < 0.01) continue; // angelegt nach hinten, zur Landung nach vorn gestreckt
           const zi = (x, y, z, x2, y2, z2) => a5.set(b.s * mix(x, x2, F), mix(y, y2, F), mix(z, z2, F));
+          if (this.art.vierfluegel) {
+            // Microraptor: Die Beine tragen Federn und werden wie ein zweites Flügelpaar zur Seite gespreizt
+            this.richte(b.c[0], zi(0.8, -0.22, -0.32, 0.3, -0.5, 0.7), h);
+            this.richte(b.c[1], zi(0.8, -0.3, -0.4, 0.05, -0.95, 0.25), h);
+            this.richte(b.c[2], zi(0.8, -0.2, -0.45, 0, -0.75, 0.6), h);
+            this.richte(b.c[3], zi(0.3, -0.3, -0.9, 0.05, 0.1, 1), h);
+            continue;
+          }
           this.richte(b.c[0], zi(0.06, -0.32, -0.95, 0.16, -0.5, 0.8), h);
           this.richte(b.c[1], zi(0, -0.12, -1, 0.02, -0.95, 0.25), h);
           this.richte(b.c[2], zi(0, -0.12, -1, 0, -0.75, 0.6), h);
@@ -962,6 +1008,7 @@ export class Bewegung {
       );
       this.dreh(c[1], -0.08 * Math.sin(s * this.takt * 0.7 + si * 2) - 0.2 * p.maul - 0.7 * p.arm - 0.35 * (this.renn || 0), 0, 0);
       if (c[2]) this.dreh(c[2], 0.1 * Math.sin(s * this.takt + si), 0, 0);
+      if (c[3]) this.dreh(c[3], 0.12 * Math.sin(s * this.takt * 0.8 + si * 1.7) + 0.35 * p.maul - 0.3 * p.arm, 0, 0); // Finger
     });
   }
 
@@ -1036,7 +1083,8 @@ export class Bewegung {
         b.schwingt = false;
         b.q = 0;
       }
-    const trab = this.vierbein ? weich(0.35, 0.75, g.Fr) * (1 - kl((this.schwer - 0.7) * 4)) : 0;
+    const trab = this.vierbein ? weich(0.35, 0.75, g.Fr) * (this.vb.trab ?? 1 - kl((this.schwer - 0.7) * 4)) : 0,
+      hebK = this.vb.heb ?? 1;
     const jemand = B.some(b => b.schwingt);
     let mangel = 0;
     B.forEach((b, i) => {
@@ -1085,10 +1133,12 @@ export class Bewegung {
         b.nach.y = b.ruhe.y;
         const e = q * q * (3 - 2 * q);
         b.anker.lerpVectors(b.von, b.nach, e);
-        const lo = H * mix(0.1, 0.2, kl(g.Fr)) * (1 - 0.45 * this.schwer) * kl(0.35 + b.von.distanceTo(b.nach) / H);
+        const lo = H * mix(0.1, 0.2, kl(g.Fr)) * hebK * (1 - 0.45 * this.schwer) * kl(0.35 + b.von.distanceTo(b.nach) / H);
         hebe = lo * Math.sin(PI * Math.pow(q, 0.8));
         const kf =
-          (this.typ === 'mensch' ? 0.55 : mix(1.05, this.vierbein ? 0.22 : 0.45, this.schwer)) * kl(b.von.distanceTo(b.nach) / (H * 0.5));
+          (this.typ === 'mensch' ? 0.55 : mix(1.05, this.vierbein ? 0.22 : 0.45, this.schwer)) *
+          (this.vb.kipp ?? 1) *
+          kl(b.von.distanceTo(b.nach) / (H * 0.5));
         kipp =
           mix(b.kippAb || 0, 0, weich(0, 0.4, q)) +
           kf * Math.sin(PI * weich(0, 0.92, q)) -
@@ -1206,14 +1256,18 @@ export class Bewegung {
     const lim = kette.map((_, i) => (i === 0 ? 0.55 : i === kette.length - 1 ? 0.16 : 0.75)),
       sum = kette.map(() => 0);
     if (!rs && this.fhs < 1) for (let i = 1; i < lim.length - 1; i++) lim[i] = Math.min(0.75, 0.75 * this.fhs * 1.35);
-    for (let r = 0; r < 6; r++)
-      for (let i = 0; i < kette.length; i++) {
-        const j = k[kette[i]];
+    // Lange Hälse senken sich zuerst von der Schulter aus, statt sich vom Kopf her einzurollen
+    const lang = !rs && this.halsL > this.H * 1.1;
+    if (lang) for (let i = 1; i < lim.length - 1; i++) lim[i] = Math.min(lim[i], 3 / this.hals.length);
+    for (let r = 0; r < (lang ? 9 : 6); r++)
+      for (let m = 0; m < kette.length; m++) {
+        const i = lang && r < 5 ? kette.length - 1 - m : m,
+          j = k[kette[i]];
         a1.copy(k[tip].mp).sub(j.mp).normalize();
         a2.copy(Z).sub(j.mp).normalize();
         let an = Math.acos(kl(a1.dot(a2), -1, 1));
         if (an < 0.004) continue;
-        an = Math.min(an * (i ? 0.3 + 0.3 * Math.min(1, this.fhs) : 0.35), lim[i] - sum[i]);
+        an = Math.min(an * (lang ? 0.35 : i ? 0.3 + 0.3 * Math.min(1, this.fhs) : 0.35), lim[i] - sum[i]);
         if (an <= 0) continue;
         sum[i] += an;
         a4.crossVectors(a1, a2);
@@ -1412,6 +1466,161 @@ export class Bewegung {
     return 0;
   }
 
+  // Lider, Augen, Zunge und weiche Körperstellen der Modelle, die dafür eigene Knochen haben
+  feinheiten(dt, p) {
+    const k = this.k,
+      u = this.mimik?.u;
+    if (u && this.augen[0] !== undefined) {
+      const lid = u.uLid.value,
+        bl = u.uBlick.value;
+      // Die Augen sitzen seitlich: Lider und Blick drehen um die Achse quer zur Blickrichtung
+      this.augen.forEach((ix, si) => {
+        if (ix === undefined) return;
+        const S = si ? -1 : 1,
+          quer = a1.set(0.26, 0, -S * 0.966);
+        k[ix].b.quaternion.setFromAxisAngle(quer, -bl.y * 1.2).multiply(q1.setFromAxisAngle(AY, bl.x * 1.1));
+        const o = this.lider[si],
+          un = this.lider[si + 2];
+        if (o !== undefined) k[o].b.quaternion.setFromAxisAngle(quer, 1.2 * lid);
+        if (un !== undefined) k[un].b.quaternion.setFromAxisAngle(quer, -0.7 * lid);
+      });
+    }
+    const Z = this.zunge;
+    if (Z.length) {
+      const auf = this.w.maul,
+        hechel = Math.sin(this.zeit * 6.5) * 0.06 * this.w.puste * auf;
+      Z.forEach((ix, i) => {
+        const x = i / Z.length;
+        k[ix].b.quaternion.setFromEuler(
+          eu.set(
+            -auf * (0.16 - 0.3 * x) + hechel + Math.sin(this.zeit * 9 - i) * 0.05 * auf,
+            Math.sin(this.zeit * 2.1 - i * 0.8) * 0.07 * auf,
+            0,
+            'YXZ'
+          )
+        );
+      });
+    }
+    if (dt > 0)
+      for (const J of this.weich) {
+        const j = k[J.i],
+          e = k[j.p],
+          q = a1.copy(j.t).applyQuaternion(e.mq).add(e.mp),
+          gr = this.H * 0.022;
+        if (!J.da || this.erst) {
+          J.q.copy(q);
+          J.v.set(0, 0, 0);
+          J.o.set(0, 0, 0);
+          J.a.set(0, 0, 0);
+          J.da = true;
+          continue;
+        }
+        const v = a2.copy(q).sub(J.q).divideScalar(Math.max(dt, 0.004)),
+          b = a3
+            .copy(v)
+            .sub(J.v)
+            .divideScalar(Math.max(dt, 0.004))
+            .clampLength(0, 25 * gr * 40);
+        J.q.copy(q);
+        J.v.copy(v);
+        const w0 = 15 * Math.pow(this.takt, 0.6);
+        J.a
+          .addScaledVector(b, -0.45 * dt)
+          .addScaledVector(J.o, -w0 * w0 * dt)
+          .multiplyScalar(1 / (1 + 0.55 * w0 * dt));
+        J.o.addScaledVector(J.a, dt).clampLength(0, gr);
+        j.b.position.copy(a4.copy(J.o).applyQuaternion(q1.copy(e.mq).invert())).add(j.t);
+      }
+  }
+
+  // ---------- Schlange: jeder Wirbel gleitet durch dieselbe Kurve wie der davor, die Welle steht am Boden still ----------
+  schlange(dt, p, z) {
+    const w = this.w,
+      k = this.k,
+      L = this.art.laenge,
+      n = this.rumpf.length,
+      s = this.zeit;
+    const m = kl(w.v / this.art.lauf),
+      geht = kl(w.v / Math.max(this.art.geh, 0.05));
+    const zieh = weich(0, 0.35, p.schnapp || 0) * (1 - weich(0.35, 0.5, p.schnapp || 0)),
+      stoss = weich(0.36, 0.5, p.schnapp || 0) * (1 - weich(0.62, 1, p.schnapp || 0));
+    const A = (this.kurve = nah(this.kurve ?? 0.62, mix(0.62, 0.46, m), 0.8, dt)),
+      wl = (TAU / (L * 0.44)) * 1,
+      kos = 1 - (A * A) / 4;
+    this.weg = (this.weg || 0) + (w.v * dt) / kos;
+    // Verlauf der Blickrichtung merken, damit der Schwanz der Spur des Kopfes folgt
+    const sp = (this.spur ||= []);
+    if (this.erst) sp.length = 0;
+    if (!sp.length || this.weg - sp[0][0] > L * 0.012) sp.unshift([this.weg, this.gier]);
+    if (sp.length > 60) sp.length = 60;
+    const kurs = c => {
+      if (c >= 0) return kl(((w.w || 0) * c) / Math.max(w.v, L * 0.06), -1.1, 1.1) * 0.8;
+      const d = this.weg + c;
+      let i = 0;
+      while (i < sp.length - 1 && sp[i][0] > d) i++;
+      return kl(Math.atan2(Math.sin(sp[i][1] - this.gier), Math.cos(sp[i][1] - this.gier)), -1.6, 1.6);
+    };
+    const vorn = k[this.kopf].r.z;
+    const richtung = c => {
+      const u = c / vorn, // 0 Mitte, 1 Kopf
+        ruhig = 1 - 0.75 * weich(0.55, 1, u);
+      return (
+        A * ruhig * Math.cos(wl * (c + this.weg)) +
+        kurs(c) +
+        Math.sin(s * 0.5 + c * wl * 0.7) * 0.05 * (1 - geht) +
+        (zieh * 1.15 - stoss * 0.5) * Math.sin(kl((u - 0.35) / 0.65) * TAU) * (u > 0.35 ? 1 : 0) -
+        (u > 0.35 ? stoss * A * ruhig * Math.cos(wl * (c + this.weg)) * weich(0.35, 0.6, u) : 0)
+      );
+    };
+    this.wz.x += (A / wl) * Math.sin(wl * this.weg);
+    this.wz.y += p.hoch * 0;
+    this.wz.z += stoss * L * 0.04 - zieh * L * 0.05;
+    let vor = 0;
+    const gier = (ix, ziel) => {
+      this.dreh(ix, 0, ziel - vor, 0);
+      vor = ziel;
+    };
+    this.rumpf.forEach((ix, i) => gier(ix, richtung(k[ix].r.z - k[0].r.z)));
+    // Vorderkörper hebt sich zum Umsehen, Drohen und vor dem Zustoßen
+    w.reich = nah(w.reich, z.reich ? 1 : 0, 4, dt);
+    if (z.reich) this.reichZiel.lerp(z.reich, this.erst || w.reich < 0.05 ? 1 : 1 - Math.exp(-9 * dt));
+    const droh = Math.max(w.angst, zieh, p.maul > 0.3 ? 0.7 : 0);
+    w.auf = nah(w.auf, (z.blick ? 0.45 : 0.16) + 0.55 * droh + 0.12 * (Math.sin(s * 0.37) > 0.4 ? 1 : 0), 2.2, dt);
+    const hoch = w.auf * (1 - 0.7 * geht * (1 - droh)) * (1 - w.reich) * (1 - 0.75 * stoss) * (1 - w.lieg);
+    let by = 0;
+    if (z.blick && w.reich < 0.5) {
+      this.zuModell(z.blick, a1);
+      by = kl(Math.atan2(a1.x, a1.z), -1.2, 1.2);
+    } else by = (Math.sin(s * 0.33) + Math.sin(s * 0.71 + 2)) * 0.22 * (1 - geht);
+    w.by = nah(w.by, by, 2.2, dt);
+    const H = this.hals,
+      nh = H.length;
+    H.forEach((ix, i) => {
+      const u = (i + 1) / (nh + 1);
+      const ziel = richtung(k[ix].r.z - k[0].r.z) + w.by * u * 0.8 + p.halsG * u;
+      this.dreh(ix, hoch * (i < 2 ? -0.3 : i < 4 ? -0.08 : 0.16) + (p.halsN / nh) * 0.7, ziel - vor, 0);
+      vor = ziel;
+    });
+    this.dreh(this.kopf, hoch * 0.24 + p.kopfN, w.by - vor + p.kopfG, p.kopfR);
+    // Schwanz, gleiche Kurve nach hinten
+    vor = richtung(0);
+    this.schwanz.forEach((ix, i) => gier(ix, richtung(k[ix].r.z - k[0].r.z - 1e-4) + (p.sy * (i + 1)) / this.schwanz.length));
+    this.fk();
+    if (w.reich > 0.01) this.greife(w.reich);
+    // Züngeln: schnell heraus, zittern, zurück
+    this.zuengT = (this.zuengT ?? 1) + dt;
+    if (this.zuengT > 2.6 + Math.sin(s) * 1.2) this.zuengT = 0;
+    const zq = this.zuengT / 0.75,
+      raus = zq < 1 ? weich(0, 0.2, zq) * (1 - weich(0.75, 1, zq)) : 0;
+    if (this.zunge[0] !== undefined) {
+      const j = k[this.zunge[0]];
+      j.b.position.copy(j.t);
+      j.b.position.z += raus * L * 0.017;
+      this.zuengeln = raus;
+    }
+    this.kieferHaltung(p);
+  }
+
   // ---------- Wasser ----------
   schwimmBasis(dt, p, hz) {
     const w = this.w,
@@ -1427,7 +1636,8 @@ export class Bewegung {
       L = this.art.laenge,
       f = this.schwimmBasis(dt, p, kl(0.9 / Math.sqrt(L), 0.28, 2.2)),
       K = this.kraft,
-      lang = this.art.id === 'mosasaurus' ? 1.25 : 1;
+      lang = this.art.id === 'mosasaurus' || this.vb.anlegen ? 1.25 : 1,
+      an = (this.vb.anlegen || 0) * weich(0.1, 0.5, kl(w.v / this.art.lauf)); // Beinchen legen sich beim Schwimmen an
     this.dreh(0, -w.steig * 0.8 + p.nick, Math.sin(f) * 0.05 * K + p.gier, kl(-w.w * 0.45, -0.5, 0.5) + p.roll);
     const fr = this.fr,
       fs = this.fs,
@@ -1450,12 +1660,12 @@ export class Bewegung {
     }
     this.flosse(this.fv, (S, i) => [
       Math.sin(f * 0.5 + (this.art.quaste ? (S * PI) / 2 : 0) - i * 0.6) * 0.16 * (i ? 0.6 : 1),
-      0,
+      i ? 0 : S * an,
       S * (Math.sin(f * 0.5 + (this.art.quaste ? (S * PI) / 2 : 0.4) - i * 0.6) * (this.art.quaste ? 0.4 : 0.13) - w.w * S * 0.12),
     ]);
     this.flosse(this.fh, (S, i) => [
       Math.sin(f * 0.5 + (this.art.quaste ? (-S * PI) / 2 : 1) - i * 0.6) * 0.16,
-      0,
+      i ? 0 : S * an * 0.6,
       S * Math.sin(f * 0.5 + (this.art.quaste ? (-S * PI) / 2 : 1.2) - i * 0.6) * (this.art.quaste ? 0.35 : 0.12),
     ]);
     this.fk();
@@ -1493,13 +1703,25 @@ export class Bewegung {
       K = this.kraft;
     this.wz.y += Math.sin(f) * 0.012 * this.art.laenge * K;
     this.dreh(0, -w.steig * 0.8 + p.nick - Math.cos(f) * 0.03 * K, p.gier, kl(-w.w * 0.5, -0.5, 0.5) + p.roll);
+    // Sumpfschildkröten rudern über Kreuz: linkes Vorderbein mit rechtem Hinterbein, kräftig nach hinten, angewinkelt nach vorn
+    const rudern = vz => (S, i) => {
+      const g = f * 1.6 + vz + (S > 0 ? 0 : PI),
+        zug = Math.sin(g + 0.35 * Math.sin(g)),
+        hol = Math.max(0, Math.cos(g));
+      return [
+        i === 0 ? 0.35 * hol * K : 0,
+        S * (i === 0 ? 0.55 * zug : i === 1 ? -0.45 * hol : 0.3 * zug) * K - (i ? 0 : w.w * 0.15),
+        S * (i === 0 ? 0.12 * hol : 0) * K,
+      ];
+    };
     const schlag = vz => (S, i) => [
       (i === 0 ? Math.cos(f - vz) * 0.38 : 0.08 * Math.cos(f - vz - 0.5)) * K,
       S * -0.12 * Math.sin(f - vz) * K * (i ? 0 : 1),
       S * Math.sin(f - vz - i * 0.55) * [0.42, 0.22, 0.16, 0.1][i] * K - w.w * 0.08,
     ];
-    this.flosse(this.fv, schlag(0));
-    this.flosse(this.fh, schlag(1.9));
+    const rudert = this.art.rudert;
+    this.flosse(this.fv, rudert ? rudern(0) : schlag(0));
+    this.flosse(this.fh, rudert ? rudern(PI) : schlag(1.9));
     const n = this.schwanz.length,
       wl = this.art.id === 'pistosaurus' ? 0.16 : 0.05;
     for (let i = 0; i < n; i++) {
@@ -1608,6 +1830,5 @@ export class Bewegung {
     this.fk();
     if (w.reich > 0.01 && n > 2) this.greife(w.reich);
     this.kieferHaltung(p);
-    this.clipA ||= 0;
   }
 }
