@@ -16,6 +16,8 @@ Der Computer öffnet die App. Für das Tablet zeigt das Fenster eine https-Adres
 - Epochentexte: `src/daten/zeitalter.js`
 - Pflanzen und Böden je Epoche: `src/umgebung.js`
 - Bohrkern der Tieransicht: `src/kern.js` · Futter: `src/futter.js` · Wind und Blattmaterial: `src/natur.js`
+- Landschaften: Rezepte in `src/daten/orte.js` (welches Tier wo lebt, Licht, Fluss, Berge, Pflanzen) · gebaut in `src/landschaft.js` · Dunst und Wasser in `src/luft.js`
+- Gruppen und Junge: `herde` in `src/daten/tiere.js`, Anzahl in `trupp()` in `src/welt.js` · Uferbewohner in `amphibisch()`
 - Verhalten: `src/welt.js` · Bewegung: `src/bewegung.js`
 - Blinzeln, Blick, Kiefer: `src/gesicht.js`, Maße je Tier in `src/daten/augen.js`
 - Vorbilder aus der heutigen Tierwelt (Gangart, Schrittlänge, Gleiten): `src/daten/gang.js`
@@ -30,6 +32,7 @@ Danach neu bauen: `npm run build`
 - `node tests/alle.mjs 0 1` lädt und füttert alle 33 Tiere
 - `node tests/alle.mjs klang` prüft alle Klänge
 - `node tests/messen.mjs alle <aus.json>` misst für jedes Tier, ob Füße rutschen, einsinken oder schweben, ob Gelenke rucken und Haut reißt (`0/4` bis `3/4` als dritte Angabe teilt die Arbeit auf)
+- `node tests/orte.mjs <ordner> stegosaurus deinosuchus` fotografiert Landschaften, `node tests/herde.mjs triceratops` misst das Gruppenverhalten
 - `node tests/welten.mjs <ordner> 30 tyrannosaurus,triceratops` spielt eine Begegnung durch
 - `node tests/felsen.mjs tyrannosaurus,triceratops` misst, ob Tiere durch Felsen laufen
 - `node tests/start.mjs <ordner> breit` (auch `hoch`, `handy`) prüft Startbildschirm, Verwandlung, Rückweg und Quellen

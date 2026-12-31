@@ -6,6 +6,7 @@ const N = 320,
     stern: [0xffd45e, 1, 0.7, 0.4, 1.4],
     funke: [0xffe9a8, 1, 0.6, -0.1, 1],
     herz: [0xff8fa0, 1, 1.1, -0.5, 0.5],
+    gischt: [0xf2f8f8, 0.75, 0.75, 1.15, 2.1],
     blatt: [0x7fb24a, 1, 1.1, 0.6, 0.8],
   };
 export class Partikel {
@@ -37,7 +38,7 @@ export class Partikel {
     this.g.dispose();
     this.obj.material.dispose();
   }
-  puff(pos, art, n, g) {
+  puff(pos, art, n, g, boden = 0) {
     const [f, al, dauer, fall, wucht] = ART[art],
       c = new THREE.Color(f);
     for (let k = 0; k < n; k++) {
@@ -48,6 +49,7 @@ export class Partikel {
       d.v = [Math.cos(w) * g * wucht * 2 * Math.random(), g * wucht * (1 + Math.random() * 2), Math.sin(w) * g * wucht * 2 * Math.random()];
       d.f = fall * g * 9;
       d.al = al;
+      d.b = boden;
       d.g = g * (0.6 + Math.random() * 0.8) * (art === 'staub' ? 0.8 : 0.55);
       d.w = art === 'staub' ? 1.8 : 0;
       this.p.set([pos.x, pos.y, pos.z], i * 3);

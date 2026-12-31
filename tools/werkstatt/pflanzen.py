@@ -155,3 +155,36 @@ def buendel(name,seed): # Futter: abgerissene Wedel und Zweige, unten zusammenge
         d=V(math.cos(a)*math.cos(e),math.sin(e),math.sin(a)*math.cos(e)); p.rohr([o-d*.16,o,o+d*.22],[.013,.011,.007],5,(.75,.95,.55),(0,.1),uvl=.2); p.wedel(o+d*.12,a,e,L,L*(.5 if z!='farnB' else .42),z,sinken=.75*p.u(.7,1.3),falte=.14,rolle=p.u(-.5,.5),seg=6,farbe=ton(p),wind=.35,dunkel=.6)
     p.speichern(name)
 buendel('futterbund',120)
+# --- Landschaften nach Vorbildern (31.12.2026): dichte Kronen, Kiefer, Birke, Buche, Riesenbaum, Blüten, Röhricht, Seerosen ---
+def krone(p,mitte,rx,ry,n,g,zl,farbe=(1,1,1),w0=.18): # Laubballen: Blattkarten auf und in einer Hülle, Normalen nach außen
+    p.kern=mitte-O*ry*.35
+    for i in range(n):
+        y=1-2*(i+.5)/n; q=math.sqrt(max(0,1-y*y)); a=i*GO+p.u(-.3,.3); f=p.u(.62,1.02); d=V(math.cos(a)*q,y,math.sin(a)*q); o=mitte+V(d[0]*rx,d[1]*ry,d[2]*rx)*f; G=g*p.u(.75,1.25)
+        p.wedel(o-d*G*.45,a+p.u(-.5,.5),math.asin(max(-1,min(1,y)))*.7+p.u(-.1,.5),G,G,zl if not isinstance(zl,tuple) else p.r.choice(zl),sinken=.55*p.u(.6,1.4),falte=.16,rolle=p.u(-.7,.7),seg=2,farbe=[c*x*(.62+.38*max(0,f*.5+y*.5)) for c,x in zip(farbe,ton(p,.18))],wind0=w0,wind=.35,dunkel=.72,hoch=.15)
+def ballenbaum(name,seed,h,frei,breit,ballen,n,g,zl,r=.028,rf=(.95,.88,.8),farbe=(1,1,1),krummheit=.05,mat='rinde',hochform=1):
+    p=Pflanze(seed); k=h*frei; S=krumm(p,h*.86,9,krummheit); p.rohr(S,[h*r*(1-.8*i/8) for i in range(9)],10,rf,(0,.12),uvl=1.1,wurzel=1); pos=lambda y:np.array([np.interp(y,[s[1] for s in S],[s[a] for s in S]) for a in range(3)])
+    B=[]
+    for i in range(ballen):
+        q=(i+.5)/ballen; a=i*GO+p.u(-.4,.4); y=k+(h-k)*(.12+.8*q); R=breit*h*(math.sin(pi*min(1,.22+q*.74))**.8)*p.u(.5,.85); rx=breit*h*p.u(.42,.6)*(1-.25*q); o=pos(min(y,h*.85))+V(math.cos(a)*R,y-min(y,h*.85),math.sin(a)*R); B.append((o,rx,rx*.72*hochform))
+        u=pos(max(k*.8,y-R*.75)); p.rohr([u,(u+o)/2+O*R*.06,o],[h*r*.34*(1-q*.6),h*r*.22*(1-q*.6),h*r*.08],5,rf,(.05,.22),p.r.random(),uvl=.9)
+    for o,rx,ry in B: krone(p,o,rx,ry,n,g,zl,farbe)
+    if mat!='rinde': p.t[mat]=p.t.pop('rinde')
+    p.speichern(name)
+ballenbaum('kronbaum',201,9,.16,.36,8,30,1.75,'laub')
+ballenbaum('kugelbusch',202,2.6,.02,.5,5,22,.85,('laub','laub2'),r=.02,farbe=(1,1,.86))
+ballenbaum('buche',203,21,.36,.33,11,34,3.0,'laub',r=.032,rf=(.86,.9,.84),farbe=(1,1,.82))
+ballenbaum('birke',204,16,.34,.17,9,24,1.7,'laub2',r=.012,rf=(1,1,1),farbe=(1,1,.8),krummheit=.03,mat='birke',hochform=1.25)
+ballenbaum('regenbaum',205,16,.5,.42,9,30,2.7,('laub','laub2'),r=.03,krummheit=.12,farbe=(.92,1,.9),hochform=.6)
+nadelbaum('kiefer',206,25,.32,'tanne',.15,21,2.9,4,el0=.12,sink=.4,r=.016,cb=.85); nadelbaum('fichte',207,13,.05,'tanne',.2,20,2.0,4,(.86,.95,1),el0=-.02,sink=.3,r=.016,cb=.9)
+nadelbaum('araukarie2',208,30,.62,'tanne',.2,9,4.2,6,el0=.02,r=.02,schirm=True,cb=.85,haeng=-.15)
+def bluete(name,seed,h,n):
+    p=Pflanze(seed); p.kern=V(0,h*.2,0)
+    for i in range(n): az=i*GO; e=p.u(.6,1.35); zweigast(p,V(0,0,0),az,e,h*p.u(.6,.9),.012*h,'laub',h*.42,4,.35,(1,1,.9),.05,cb=.95)
+    p.speichern(name)
+bluete('bluetenbusch',209,1.3,13)
+def roehricht(name,seed,h,n):
+    p=Pflanze(seed)
+    for i in range(n): a=i*GO; q=math.sqrt(i/n); L=h*p.u(.6,1.12); p.wedel(V(math.cos(a),0,math.sin(a))*.45*q,a+p.u(-.6,.6),1.52-.3*q+p.u(-.1,.08),L,L*.2,'gras' if i%3 else 'segge',sinken=.3*p.u(.4,1.8),falte=.1,rolle=p.u(-.4,.4),seg=4,farbe=ton(p,.3),wind=.9,dunkel=.35,hoch=.6)
+    p.speichern(name)
+roehricht('roehricht',210,1.7,22)
+bueschel('kraut',211,14,.5,.42,'banane',(.75,1.45),.1,(.9,1,.7),sink=.7)

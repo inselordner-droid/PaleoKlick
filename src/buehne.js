@@ -1,11 +1,14 @@
 // Eine Bühne für alles in 3D: Hologramm (ein Tier) und lebendige Welt (3D oder AR)
 import * as THREE from 'three';
+import './luft.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Bewegung, kl, mix, weich } from './bewegung.js';
 import { tierModell, raeumeTier } from './laden.js';
 import { TIER } from './daten/tiere.js';
-import { Welt } from './welt.js';
+import { Welt, amphibisch } from './welt.js';
 import { Umgebung, nah, RAUSCH } from './umgebung.js';
+import { Landschaft } from './landschaft.js';
+import { ortFuer } from './daten/orte.js';
 import { baueKern } from './kern.js';
 import { wind } from './natur.js';
 import { starteAR } from './ar.js';
@@ -108,6 +111,10 @@ export class Buehne {
     this.welt?.ende();
     this.welt = null;
     this.umgebung?.weg();
+    this.eigenesLicht?.dispose();
+    this.eigenesLicht = null;
+    this.szene.environment = this.umgFuer.get(this.renderer);
+    this.szene.environmentIntensity = 0.45;
     this.umgebung?.schatten.removeFromParent();
     this.umgebung = null;
     this.fok = null;
@@ -134,6 +141,7 @@ export class Buehne {
       this.jedesBild(dt);
       sm.autoUpdate = k === 1;
       if (k > 1 && nr++ % k === 0) sm.needsUpdate = true;
+      this.umgebung?.spiegle?.(this.renderer, this.szene, this.kamera);
       this.renderer.render(this.szene, this.kamera);
       this.pruefeTempo(dt);
     };
@@ -151,6 +159,7 @@ export class Buehne {
   }
   setzeGuete(g) {
     this.guete = g;
+    this.umgebung?.guete?.(g);
     const s = this.sonne.shadow;
     s.mapSize.setScalar(STUFEN[g].schatten);
     s.map?.dispose();
@@ -177,7 +186,7 @@ export class Buehne {
     if (!this.ar) this.kameraFolge(dt);
     if (this.modus === 'holo') this.holoBild(dt);
     else if (this.welt) {
-      this.umgebung?.update(this.t);
+      this.umgebung?.update(this.t, this.kamera, this.welt.wesen);
       this.wurzel.updateMatrixWorld();
       const k = this.kamera;
       k.updateMatrixWorld();
@@ -195,11 +204,13 @@ export class Buehne {
       let r = w.mitte(m);
       const f = 1 - Math.exp(-(F ? 2.4 : 0.9) * dt);
       if (F) {
-        m.copy(F.pos);
+        m.copy(F.obj.position);
         m.y += F.bw.H * F.s * 0.55;
         r = F.L * 0.62;
       }
-      if (w.raum !== 'wasser' && !F) m.y = Math.max(m.y, w.R * 0.1);
+      const tauch = this.umgebung?.W?.tauch;
+      if (tauch && !F) m.y = -this.umgebung.wl;
+      else if (w.raum !== 'wasser' && !F) m.y = Math.max(m.y, w.R * 0.1);
       o.ziel.lerp(m, f);
       const K = this.kamera,
         v = Math.tan((K.fov * PI) / 360);
@@ -227,7 +238,19 @@ export class Buehne {
       o.ziel.y + Math.sin(o.spitch) * o.sd,
       o.ziel.z + Math.cos(o.syaw) * c * o.sd
     );
-    if (this.modus === 'welt') this.kamera.position.y = Math.max(this.kamera.position.y, this.welt?.R * 0.03 || 0.01);
+    if (this.modus === 'welt' && this.welt) {
+      // Die Kamera bleibt über dem Gelände; am tiefen Fluss darf sie halb eintauchen
+      const p = this.kamera.position,
+        u = this.umgebung,
+        frei = this.welt.R * 0.03;
+      p.y = Math.max(p.y, u?.wasser ? Math.max(u.hoehe(p.x, p.z), u.W.tauch ? -1e3 : -u.wl) + frei : (u?.boden ? u.hoehe(p.x, p.z) : 0) + frei);
+      // Genau auf der Wasserlinie: oben Luft, unten Wasser, wie durch eine halb eingetauchte Scheibe
+      const h = u?.wasser?.material.uniforms.uHalb;
+      if (h) {
+        h.value = u.W.tauch && Math.abs(p.y + u.wl) < this.welt.R * 0.07 && u.wasserTiefe(p.x, p.z) > 0.2 ? 1 : 0;
+        if (h.value) p.y = -u.wl;
+      }
+    }
     this.kamera.lookAt(o.ziel);
   }
   gesten(cv) {
@@ -263,7 +286,7 @@ export class Buehne {
           return;
         }
         o.yaw -= dx * 0.0065;
-        o.pitch = kl(o.pitch + dy * 0.005, this.modus === 'holo' ? 0.03 : 0.02, 1.35);
+        o.pitch = kl(o.pitch + dy * 0.005, this.modus === 'holo' ? 0.03 : this.umgebung?.W?.tauch ? -0.16 : 0.02, 1.35);
       } else if (P.size === 2) {
         const [a, b] = [...P.values()],
           d = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -406,8 +429,12 @@ export class Buehne {
   }
   licht(R, f, wasser) {
     const s = this.sonne,
-      w = R * f;
-    s.position.set(w * 0.9, w * 1.9, w * 1.1);
+      w = R * f,
+      u = !this.ar && this.modus === 'welt' && this.umgebung?.sonne ? this.umgebung : null;
+    if (u) s.position.copy(u.sonne).multiplyScalar(w * 2.6);
+    else s.position.set(w * 0.9, w * 1.9, w * 1.1);
+    s.intensity = u ? u.licht.staerke : 2.6;
+    this.himmel.intensity = u ? 0.55 : 0.9;
     s.target.position.set(0, 0, 0);
     if (this.ar) {
       s.position.add(this.wurzel.position);
@@ -423,6 +450,11 @@ export class Buehne {
     s.color.set(wasser ? 0xbdf3ff : 0xfff1d6);
     this.himmel.color.set(wasser ? 0x8fdcec : 0xdfeaff);
     this.himmel.groundColor.set(wasser ? 0x2c5c62 : 0x8a7a5c);
+    if (u) {
+      s.color.set(u.licht.farbe);
+      this.himmel.color.set(u.licht.oben).lerp(new THREE.Color(0xfff4e4), 0.45);
+      this.himmel.groundColor.set(u.licht.unten);
+    }
   }
   vergleich(klein) {
     // Papierfigur eines Kindes (1,30 m) oder ein Bleistift (17 cm)
@@ -634,14 +666,24 @@ export class Buehne {
     const w = new Welt({ raum: wasser ? 'wasser' : 'land', melde: t => this.hoer.melde(t) });
     await w.bevoelkern(ids, fort);
     if (this.lade !== ich) return false;
-    const auge = wasser ? w.H * 0.55 : Math.max(w.R * 0.3, 0.1),
-      u = new Umgebung();
-    await u.baue(era, w.R, w.H, wasser, auge);
+    const u = wasser ? new Umgebung() : new Landschaft(ortFuer(ids, era, i => amphibisch(TIER[i])));
+    const auge = wasser ? w.H * 0.55 : Math.max(w.R * (u.auge || 0.26), 0.1);
+    if (wasser) await u.baue(era, w.R, w.H, wasser, auge);
+    else await u.baue(w.R, Math.max(...w.wesen.map(x => x.bw.H * x.s)), this.renderer);
     if (this.lade !== ich) return false;
     w.weide = u.weide;
     w.hindernisse = u.hindernisse;
     this.welt = w;
     this.umgebung = u;
+    if (!wasser) {
+      w.gelaende = u;
+      w.stelleAuf();
+      u.guete(this.guete);
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      this.eigenesLicht = u.himmelslicht(pm);
+      pm.dispose();
+      this.himmelAn();
+    }
     u.schatten.scale.setScalar(w.R * 2.4);
     this.wurzel.add(w.gruppe, u.pflanzen, u.schatten);
     this.szene.add(u.kulisse);
@@ -650,21 +692,27 @@ export class Buehne {
     this.o.ziel.set(0, wasser ? w.H * 0.45 : Math.min(hoch * 0.55, w.R * 0.4), 0);
     this.mass = { h: w.R * 0.95, b: w.R * 1.75 };
     this.kamera.near = w.R * 0.01;
-    this.kamera.far = u.rr * 3;
+    this.kamera.far = u.rr * 3.2;
     this.kamera.fov = 42;
     this.o.dreh = false;
     this.o.fak = 1;
-    this.o.yaw = this.o.syaw = 0.6;
+    this.o.yaw = this.o.syaw = wasser ? 0.6 : 0;
     this.modus = 'welt';
     this.passe();
     this.o.d = Math.min(this.o.d, w.R * (innerWidth < innerHeight ? 2.7 : 2.2));
     this.o.dn = this.o.d;
     this.o.sd = this.o.d * 1.3;
     this.o.pitch = this.o.spitch = Math.asin(kl((auge - this.o.ziel.y) / this.o.d, 0.03, 0.6));
+    if (u.W.tauch) this.o.pitch = this.o.spitch = 0;
     this.licht(w.R, 1, wasser);
-    this.renderer.setClearColor(u.W.nebel, 1);
+    this.renderer.setClearColor(u.nebelFarbe ?? u.W.nebel, 1);
     this.laufe();
     return true;
+  }
+  himmelAn() {
+    if (!this.eigenesLicht) return;
+    this.szene.environment = this.eigenesLicht.texture;
+    this.szene.environmentIntensity = 0.75;
   }
   tippen(x, y) {
     if (this.modus === 'holo') {
@@ -692,7 +740,7 @@ export class Buehne {
       const n = l.direction.clone().negate();
       l.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, new V(0, w.H * 0.5, 0)), p) || l.at(w.R, p);
       p.y = kl(p.y, w.H * 0.12, w.H * 0.85);
-    } else if (!l.intersectPlane(new THREE.Plane(new V(0, 1, 0), 0), p)) return;
+    } else if (!w.trifftBoden(l, p)) return;
     const e = Math.hypot(p.x, p.z),
       m = w.R * 0.85;
     if (e > m) {
@@ -703,7 +751,7 @@ export class Buehne {
     von.y = Math.max(von.y - w.R * 0.05, 0);
     if (this.futter) w.wirf(this.futter, von, p);
     else {
-      w.partikel.puff(p.clone().setY(p.y + w.R * 0.02), 'funke', 8, w.R * 0.02);
+      w.puff(p.clone().setY(p.y + w.R * 0.02), 'funke', 8, w.R * 0.02);
       w.rufAlle(p);
     }
   }
@@ -730,6 +778,7 @@ export class Buehne {
     if (this.welt) {
       this.welt.hindernisse = v ? this.umgebung.hindernisse : [];
       this.welt.weide = v ? this.umgebung.weide : [];
+      this.welt.gelaende = v && this.umgebung.boden ? this.umgebung : null;
     }
   }
 
@@ -743,6 +792,9 @@ export class Buehne {
     cancelAnimationFrame(this._raf);
     this.ar = { art, laedt: 1 };
     u.kulisse.visible = false;
+    u.luftAus?.();
+    this.szene.environment = this.umgFuer.get(this.renderer);
+    this.szene.environmentIntensity = 0.45;
     u.schatten.visible = true;
     this.szene.fog = null;
     this.renderer.setClearColor(0, 0);
@@ -808,7 +860,9 @@ export class Buehne {
     this.umgebung.kulisse.visible = true;
     this.umgebung.schatten.visible = false;
     this.szene.fog = this.umgebung.nebel;
-    this.renderer.setClearColor(this.umgebung.W.nebel, 1);
+    this.umgebung.luftAn?.();
+    this.himmelAn();
+    this.renderer.setClearColor(this.umgebung.nebelFarbe ?? this.umgebung.W.nebel, 1);
     this.wurzel.position.set(0, 0, 0);
     this.wurzel.rotation.y = 0;
     this.wurzel.scale.setScalar(1);
@@ -816,7 +870,7 @@ export class Buehne {
     this.pflanzenAn(true);
     const R = this.welt.R;
     this.kamera.near = R * 0.01;
-    this.kamera.far = this.umgebung.rr * 3;
+    this.kamera.far = this.umgebung.rr * 3.2;
     this.kamera.fov = 42;
     this.licht(R, 1, this.welt.raum === 'wasser');
     this.gross();

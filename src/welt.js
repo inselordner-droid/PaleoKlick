@@ -33,8 +33,22 @@ const rand = (o, p) => {
   return o.L / Math.sqrt(c * c + s * s);
 };
 
+// Lebt am Ufer: watet, schwimmt und liegt gern im Wasser
+export const amphibisch = a => !!a.auchWasser || /^(spinosaurus|baryonyx|titanoboa)/.test(a.id);
+// Wie viele zusammen leben: [Erwachsene, Junge]. Je mehr Arten gewählt sind, desto kleiner die Gruppe
+export const trupp = (a, arten = 1) => {
+  if (!a.herde && !a.rudel) return [1, 0];
+  const jung = a.art === 'mensch' || a.art === 'ammonit' || a.raum === 'luft' ? 0 : 1;
+  if (a.art === 'mensch') return [arten > 3 ? 1 : 3, 0];
+  if (a.rudel) return arten < 3 ? [5, 2] : [5, 0];
+  if (arten === 1) return [a.laenge > 18 ? 3 : 4, jung * 2];
+  if (arten === 2) return [a.laenge > 18 ? 2 : 3, jung * 2];
+  return arten < 5 ? [2, jung] : [1, jung];
+};
+
 class Wesen {
-  constructor(welt, art, modell, s) {
+  constructor(welt, art, modell, s, jung) {
+    this.jung = !!jung;
     this.welt = welt;
     this.art = art;
     this.s = s;
@@ -65,8 +79,16 @@ class Wesen {
     this.ruhe = 0;
     this.vor = t1.clone();
     const R = welt.R;
-    this.vg = Math.min(art.geh * s, R * 0.12);
-    this.vl = Math.min(art.lauf * s, R * 0.75 + 1);
+    // Junge haben kürzere Beine und müssen für dasselbe Tempo öfter treten
+    this.vg = Math.min(art.geh * (jung ? 0.85 : s), R * 0.12);
+    this.vl = Math.min(art.lauf * (jung ? 0.85 : s), R * 0.75 + 1);
+    this.masse = art.masse * (jung ? s * s * s : 1);
+    this.amph = amphibisch(art);
+    this.h = this.bw.H * s;
+    this.schwebT = this.h * (art.art === 'spreiz' ? 1.18 : this.amph ? 0.68 : 0.85); // ab dieser Tiefe schwimmt es
+    this.watet = this.amph ? 1e9 : this.h * 0.8; // tieferes Wasser meidet es
+    this.yo = this.neig = 0;
+    if (jung) this.bw.k[this.bw.kopf].b.scale.setScalar(1.16);
     if (art.raum === 'luft') {
       this.phase = 'flug';
       this.flugT = zuf(6, 14);
@@ -88,7 +110,7 @@ class Wesen {
     this.obj.userData.wesen = this;
   }
   nenn() {
-    return this.art.name;
+    return this.jung ? `Junges: ${this.art.name}` : this.art.name;
   }
   get amBoden() {
     return this.art.raum === 'land' || this.phase === 'boden';
@@ -98,14 +120,54 @@ class Wesen {
     if (g !== undefined) this.gier = g;
     this.bw.setze(t1.copy(p).setY(0).divideScalar(this.s), this.gier);
     this.neuesZiel();
-    this.obj.position.copy(this.pos);
-    this.obj.rotation.y = this.gier;
+    this.stelle(0);
+  }
+  // Gerechnet wird auf ebenem Grund; erst hier kommt das Gelände dazu: Höhe unter Vorder- und Hinterbeinen, im tiefen Wasser treibt der Körper
+  stelle(dt) {
+    const W = this.welt,
+      o = this.obj;
+    let y = 0,
+      n = 0;
+    this.tiefe = 0;
+    if (W.gelaende && this.art.raum !== 'wasser') {
+      const S = Math.sin(this.gier),
+        C = Math.cos(this.gier),
+        l = this.L * 0.17,
+        an = 1 - (this.luft || 0),
+        f = q => Math.max(W.grund(this.pos.x + S * q, this.pos.z + C * q), W.spiegel - this.schwebT),
+        v = f(l),
+        h = f(-l);
+      y = ((v + h) / 2) * an;
+      n = Math.atan2(v - h, 2 * l) * an;
+      if (an > 0.5) this.tiefe = W.tiefe(this.pos.x, this.pos.z);
+    }
+    const k = dt ? 1 - Math.exp(-10 * dt) : 1;
+    this.yo += (y - this.yo) * k;
+    this.neig += (n - this.neig) * k;
+    o.position.copy(this.pos);
+    o.position.y += this.yo;
+    o.rotation.set(-this.neig, this.gier, 0, 'YXZ');
+  }
+  get schwimmt() {
+    return this.tiefe > this.schwebT;
+  }
+  // Ist die Stelle erreichbar? Kein Fels, nicht zu tief
+  gut(x, z) {
+    const W = this.welt;
+    return W.tiefe(x, z) < this.watet && W.hindernisse.every(h => h.h < this.h * 0.12 || Math.hypot(h.x - x, h.z - z) > h.r + this.L * 0.2);
   }
   neuesZiel() {
     const W = this.welt,
-      a = zuf(0, 2 * PI),
-      r = Math.sqrt(Math.random()) * W.R * 0.8;
-    this.ziel.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      nass = this.amph && W.gelaende && Math.random() < 0.6;
+    for (let i = 0; i < 14; i++) {
+      const a = zuf(0, 2 * PI),
+        r = Math.sqrt(Math.random()) * W.R * 0.8;
+      this.ziel.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      // Mitglieder einer Gruppe bleiben beieinander
+      const L = this.mutter || (this.leit !== this && this.leit);
+      if (L) this.ziel.multiplyScalar((L.L * (this.jung ? 1 : 2.4)) / W.R).add(L.pos);
+      if (this.gut(this.ziel.x, this.ziel.z) && (!nass || W.tiefe(this.ziel.x, this.ziel.z) > this.h * 0.3)) break;
+    }
     if (this.art.raum === 'wasser') this.ziel.y = this.boden ? 0 : zuf(W.H * 0.15, W.H * 0.85);
   }
   laut(l = 1) {
@@ -137,18 +199,18 @@ class Wesen {
     Object.assign(this, o);
   }
   kannJagen() {
-    return this.art.kost !== 'pflanzen' && this.satt <= 0;
+    return this.art.kost !== 'pflanzen' && this.satt <= 0 && !this.jung;
   }
 
   denke() {
     const W = this.welt,
       a = this.art;
     if (this.sperr > 0 || this.phase === 'start' || this.phase === 'anflug') return;
-    const wehrhaft = a.wehr >= 3 || a.riese || a.art === 'mensch';
+    const wehrhaft = !this.jung && (a.wehr >= 3 || a.riese || a.art === 'mensch');
     let feind = null,
       fd = 1e9;
     for (const o of W.wesen) {
-      if (o === this || !jagt(o.art, a)) continue;
+      if (o === this || this.jung || o.jung || !jagt(o.art, a)) continue;
       if (o.satt > 0 && o.opfer !== this) continue;
       if (a.raum === 'luft' && this.luft > 0.5) continue;
       const d = o.pos.distanceTo(this.pos) - o.r - this.r,
@@ -159,6 +221,8 @@ class Wesen {
         feind = o;
       }
     }
+    // Junge machen nach, was die Mutter tut: Ist sie in Gefahr, bringen sie sich hinter ihr in Sicherheit
+    if (this.mutter && (this.mutter.zustand === 'flucht' || this.mutter.zustand === 'wehren')) feind = this.mutter.feind;
     if (this.entkommen > 0 && !feind) this.entkommen = 0;
     if (feind) {
       if (wehrhaft && this.kraft > 0) {
@@ -168,6 +232,13 @@ class Wesen {
       if (this.zustand !== 'flucht') {
         this.aktion('erschreck', 0.5);
         this.rufe(0.8);
+        // Einer erschrickt, die ganze Herde rennt los
+        if (this.leit)
+          for (const o of W.wesen)
+            if (o.leit === this.leit && o !== this && !o.jung && o.zustand === 'frei')
+              W.spaeter(zuf(0.15, 0.7), () => {
+                if (o.zustand === 'frei' && o.amBoden) o.setze_('flucht', { feind, angst: 1 });
+              });
       }
       this.setze_('flucht', { feind });
       return;
@@ -179,8 +250,10 @@ class Wesen {
       let best = null,
         bd = 1e9;
       for (const f of W.futter) {
-        if (f.weg || !f.liegt || (f.wer && f.wer !== this) || !mag(a, f.art)) continue;
+        if (f.weg || !f.liegt || (f.wer && f.wer !== this) || !mag(a, f.art) || W.tiefe(f.pos.x, f.pos.z) > this.watet) continue;
         const d = f.pos.distanceTo(this.pos) - this.r;
+        // Wer aus der Gruppe am nächsten steht, holt es sich
+        if (this.leit && !f.wer && W.wesen.some(o => o.leit === this.leit && o !== this && o.zustand === 'frei' && !(o.sperr > 0) && o.pos.distanceTo(f.pos) < (d + this.r) * 0.75)) continue;
         if (d < bd) {
           bd = d;
           best = f;
@@ -202,7 +275,7 @@ class Wesen {
       if (a.rudel) best = W.wesen.find(o => o.art === a && o.opfer && !o.opfer.entkommen && o.zustand !== 'frei')?.opfer || null;
       if (!best)
         for (const o of W.wesen) {
-          if (!jagt(a, o.art) || o.entkommen > 0 || (o.luft > 0.5 && a.raum === 'land')) continue;
+          if (o.jung || !jagt(a, o.art) || o.tiefe > this.watet || o.entkommen > 0 || (o.luft > 0.5 && a.raum === 'land')) continue;
           const d = o.pos.distanceTo(this.pos) * (o.art.wehr >= 3 ? 1.8 : 1);
           if (d < bd) {
             bd = d;
@@ -233,13 +306,26 @@ class Wesen {
         this.grast = null;
         this.eilt = 0;
         this.liegt = 0;
-        if (a.kost === 'pflanzen' && W.weide.length && u < 0.4 && a.raum === 'land') {
+        const L = this.leit !== this && this.leit;
+        if (L && a.raum === 'land' && L.unterwegs) {
+          // Die Herde zieht weiter: mitgehen
+          this.ruhe = 0;
+          this.eilt = L.eilt;
+          this.dauer = zuf(1.5, 3);
+        } else if (this.jung && u < 0.42) {
+          // Junge toben um ihre Mutter
+          this.neuesZiel();
+          this.ruhe = 0;
+          this.eilt = this.tobt = 1;
+          this.dauer = zuf(2, 4);
+          if (u < 0.12) this.rufe(0.5);
+        } else if (a.kost === 'pflanzen' && W.weide.length && u < (this.leit === this ? 0.26 : 0.4) && a.raum === 'land') {
           let b = null,
             bd = 1e9;
           const oben = (this.bw.H + this.bw.halsL * 0.75) * this.s;
           for (const p of W.weide) {
             if (p.y > oben) continue;
-            const d = p.distanceTo(this.pos) + zuf(0, W.R * 0.5) - (a.hochfresser ? p.y * 3 : 0);
+            const d = p.distanceTo(this.pos) + zuf(0, W.R * (L ? 0.15 : 0.5)) - (a.hochfresser ? p.y * 3 : 0);
             if (d < bd) {
               bd = d;
               b = p;
@@ -252,20 +338,24 @@ class Wesen {
           this.neuesZiel();
           this.ruhe = 0;
           this.dauer = zuf(5, 11);
-        } else if (u < 0.58) {
+        } else if (u < (this.leit === this ? 0.56 : 0.58)) {
           this.neuesZiel();
           this.ruhe = 0;
-          this.dauer = zuf(5, 10);
-        } else if (u < 0.76 && a.art !== 'mensch') {
+          this.dauer = this.leit === this ? zuf(8, 15) : zuf(5, 10);
+        } else if (u < (this.leit === this ? 0.9 : 0.76) && a.art !== 'mensch' && !L) {
           this.neuesZiel();
-          this.ziel.multiplyScalar(-1 * Math.sign(this.ziel.dot(this.pos) || 1)).setLength(W.R * zuf(0.6, 0.82));
+          for (let i = 0; i < 8; i++) {
+            this.ziel.multiplyScalar(-1 * Math.sign(this.ziel.dot(this.pos) || 1)).setLength(W.R * zuf(0.6, 0.82));
+            if (this.gut(this.ziel.x, this.ziel.z)) break;
+            this.neuesZiel();
+          }
           this.ruhe = 0;
           this.eilt = 1;
           this.dauer = zuf(4, 8);
           if (Math.random() < 0.4) this.rufe(0.6); // Lauflust: quer über die Lichtung rennen, Artgenossen rennen mit
-          if (a.herde || a.rudel)
+          if (this.leit)
             for (const o of W.wesen)
-              if (o !== this && o.art === a && o.zustand === 'frei')
+              if (o !== this && o.leit === this.leit && o.zustand === 'frei')
                 Object.assign(o, { eilt: 1, ruhe: 0, grast: null, t: 0, dauer: this.dauer, liegt: 0 });
         } else {
           this.ruhe = 1;
@@ -311,7 +401,7 @@ class Wesen {
       if (n === 'scharren' && this.welt.staub)
         for (let k = 0; k < 4; k++)
           this.welt.spaeter(0.4 + k * 0.5, () =>
-            this.welt.partikel.puff(
+            this.welt.puff(
               this.bw.k[this.bw.beine[2]?.c[3] ?? 0].mp
                 .clone()
                 .multiplyScalar(this.s)
@@ -333,7 +423,7 @@ class Wesen {
       wohin = t1.copy(this.pos).sub(von.pos).setY(0).normalize();
     this.schub.addScaledVector(wohin, wucht);
     this.rufe(0.9);
-    this.welt.partikel.puff(
+    this.welt.puff(
       this.bw.kopfPos
         .clone()
         .multiplyScalar(this.s)
@@ -379,7 +469,7 @@ class Wesen {
     this.nerv++;
     clearTimeout(this._n);
     this._n = setTimeout(() => (this.nerv = 0), 6000);
-    W.partikel.puff(t1.copy(this.pos).setY(this.pos.y + this.L * 0.22), 'funke', 9, this.L * 0.07);
+    W.puff(t1.copy(this.pos).setY(this.pos.y + this.L * 0.22), 'funke', 9, this.L * 0.07);
     const n = this.nenn();
     if (a.art === 'mensch') {
       this.zuKamera = 3;
@@ -474,30 +564,48 @@ class Wesen {
     if (z.blick)
       z.blick = (this._bl ||= new V())
         .copy(z.blick)
-        .setY(z.blick.y - this.pos.y)
+        .setY(z.blick.y - this.pos.y - this.yo + (z.blick === W.ohr ? 0 : W.oben(z.blick.x, z.blick.z)))
         .divideScalar(this.s);
     if (z.reich)
       z.reich = (this._rl ||= new V())
         .copy(z.reich)
-        .setY(z.reich.y - this.pos.y)
+        .setY(z.reich.y - this.pos.y - this.yo + W.oben(z.reich.x, z.reich.z))
         .divideScalar(this.s);
+    z.schwimmt = this.schwimmt;
     b.update(dt, z);
-    this.obj.position.copy(this.pos);
-    this.obj.rotation.y = this.gier;
+    this.stelle(dt);
+    const nass = this.tiefe > this.h * 0.06;
+    if (nass) this.spritz(dt);
     for (const s of b.schritte) {
       const p = s.p.multiplyScalar(this.s);
-      if (a.masse > 900) {
+      if (nass) {
+        if (this.schwimmt) continue;
+        W.puff(p.setY(0), 'gischt', kl(3 + this.v * 2, 3, 9) | 0, kl(this.h * 0.035, 0.008, 0.14));
+        spiel('schwall', { laut: this.laut(kl(0.12 + this.v * 0.06, 0, 0.5)), hoehe: kl(1.7 - this.h * 0.25, 0.8, 1.8), pause: 0.35, seite: this.seite() });
+        continue;
+      }
+      if (this.masse > 900) {
         spiel('schritt_gross', {
-          laut: this.laut(kl(a.masse / 9000, 0.18, 0.9)),
-          hoehe: kl(1.5 - Math.log10(a.masse) * 0.15, 0.7, 1.2),
+          laut: this.laut(kl(this.masse / 9000, 0.18, 0.9)),
+          hoehe: kl(1.5 - Math.log10(this.masse) * 0.15, 0.7, 1.2),
           pause: 0.1,
           seite: this.seite(),
         });
-        if (W.staub) W.partikel.puff(p.setY(this.pos.y + 0.035 * this.L), 'staub', a.masse > 4000 ? 5 : 3, this.L * 0.03);
+        if (W.staub) W.puff(p.setY(this.pos.y + 0.035 * this.L), 'staub', this.masse > 4000 ? 5 : 3, this.L * 0.03);
       } else if (W.staub && this.v > this.vg * 2 && Math.random() < 0.6)
-        W.partikel.puff(p.setY(this.pos.y + 0.02 * this.L), 'staub', 2, this.L * 0.022);
-      if (a.masse <= 900 && a.masse > 8 && this.v > 0.3)
+        W.puff(p.setY(this.pos.y + 0.02 * this.L), 'staub', 2, this.L * 0.022);
+      if (this.masse <= 900 && this.masse > 8 && this.v > 0.3)
         spiel('schritt_klein', { laut: this.laut(0.22), hoehe: zuf(0.9, 1.2), pause: 0.16, seite: this.seite() });
+    }
+  }
+  // Bugwelle und Spritzer beim Schwimmen und Waten
+  spritz(dt) {
+    if (Math.random() < dt * (this.v / Math.max(this.vl, 0.1)) * 14) {
+      const S = Math.sin(this.gier),
+        C = Math.cos(this.gier),
+        q = this.L * zuf(-0.15, 0.24),
+        b = this.L * zuf(-0.07, 0.07);
+      this.welt.puff(t1.set(this.pos.x + S * q + C * b, 0, this.pos.z + C * q - S * b), 'gischt', 2, kl(this.h * 0.025, 0.006, 0.09));
     }
   }
   lenke(ziel, tempo, dt, halt = 0) {
@@ -532,6 +640,21 @@ class Wesen {
         k = ((m - e) / (m - h.r)) * 2.2;
       dx.x += ((ex / e) * 0.7 - (ez / e) * s) * k;
       dx.z += ((ez / e) * 0.7 + (ex / e) * s) * k;
+    }
+    // Zu tiefes Wasser: am Ufer entlang ausweichen
+    if (W.gelaende && !this.amph && !this.jung) {
+      const l = this.L * 0.45 + this.v * 0.9,
+        px = this.pos.x + dx.x * l,
+        pz = this.pos.z + dx.z * l;
+      if (W.tiefe(px, pz) > this.watet || W.tiefe(this.pos.x, this.pos.z) > this.watet) {
+        const e = this.L * 0.3 + 0.1,
+          u = (x, z) => W.gelaende.ufer(x, z);
+        let gx = u(px + e, pz) - u(px - e, pz),
+          gz = u(px, pz + e) - u(px, pz - e);
+        const g = Math.hypot(gx, gz) || 1;
+        dx.x += (gx / g) * 1.5;
+        dx.z += (gz / g) * 1.5;
+      }
     }
     const rr = Math.hypot(this.pos.x, this.pos.z),
       rm = W.R * (this.entkommen > 0 ? 1.15 : 1);
@@ -640,7 +763,7 @@ class Wesen {
     this.z.reich = f.pos;
     this.fT = (this.fT || 0) + dt;
     const mp = t3.copy(this.bw.maulPos).multiplyScalar(this.s);
-    mp.y += this.pos.y;
+    mp.y += this.pos.y + this.yo - W.oben(f.pos.x, f.pos.z);
     if (!this.biss && (mp.distanceTo(f.pos) < this.L * 0.06 + 0.05 || this.fT > 1.5)) {
       this.biss = 1;
       this.fT = 0;
@@ -669,7 +792,7 @@ class Wesen {
           hoehe: kl(1.5 - this.L * 0.06, 0.75, 1.5),
           seite: this.seite(),
         });
-        W.partikel.puff(mp, f.art === 'pflanze' ? 'blatt' : 'herz', 6, this.L * 0.06);
+        W.puff(mp, f.art === 'pflanze' ? 'blatt' : 'herz', 6, this.L * 0.06);
         W.melde(`${this.nenn()} frisst: ${FUTTER[f.art]}`);
       }
     }
@@ -716,7 +839,7 @@ class Wesen {
         steh = a.art === 'mensch' ? 0.5 * this.s : this.reichZ * (this.bw.halsL > this.bw.H * 1.6 ? 0.9 : 0.93),
         r = this.lenke(
           f.pos,
-          this.pos.distanceTo(f.pos) > this.L * 2 ? Math.max(this.vl * 0.75, this.vg * 1.5) : Math.min(this.vl * 0.55, this.vg * 2.6),
+          this.pos.distanceTo(f.pos) > this.L * 2 ? Math.max(this.vl * 0.9, this.vg * 1.5) : Math.min(this.vl * 0.55, this.vg * 2.6),
           dt,
           steh
         );
@@ -741,6 +864,11 @@ class Wesen {
         t1.lerp(t2, weich(0.7, 1, rr / W.R)).normalize();
       }
       t1.multiplyScalar(this.L * 2 + 3).add(this.pos);
+      if (this.mutter)
+        t1.copy(this.mutter.pos)
+          .sub(f.pos)
+          .setLength(this.mutter.L * 0.45)
+          .add(this.mutter.pos);
       this.lenke(t1.clone(), this.vl * (this.entkommen > 0 ? 1.2 : 1), dt);
       if (this.t > 5 && this.pos.distanceTo(f.pos) > W.R * 0.5) this.setze_('frei', { dauer: 0 });
     } else if (Z === 'jagen') this.jage(dt);
@@ -756,38 +884,49 @@ class Wesen {
       }
     } else if (this.ruhe) this.halt(dt);
     else {
-      const h = this.herde(),
+      const L = this.leit !== this && this.leit,
+        h = L && !this.tobt ? this.herde() : null,
         schnell = this.eilt ? Math.max(this.vg * 1.6, this.vl * 0.82) : this.vg;
-      const r = this.lenke(h || this.ziel, h ? schnell * 1.15 : schnell, dt, this.r * (this.eilt ? 1.2 : 0.5));
-      if (r.d < this.r * (this.eilt ? 1.6 : 1)) {
-        this.t = 99;
-        this.eilt = 0;
-      }
-    }
-    this.bewege(dt);
-  }
-  herde() {
-    const W = this.welt,
-      a = this.art;
-    if (!a.herde && !a.rudel) return null;
-    let n = 0;
-    t3.set(0, 0, 0);
-    let erster = null;
-    for (const o of W.wesen)
-      if (o.art === a) {
-        erster ||= o;
-        if (o !== this) {
-          t3.add(o.pos);
-          n++;
+      if (h) {
+        // In der Herde: eigenen Platz neben dem Leittier halten, Tempo an den Abstand anpassen
+        const d = h.distanceTo(this.pos),
+          vor = (h.x - this.pos.x) * Math.sin(L.gier) + (h.z - this.pos.z) * Math.cos(L.gier),
+          t = kl(L.v + kl(vor, -this.L, this.L * 4) * 0.45 + (d > this.L * 2 ? this.vg : 0), L.unterwegs ? this.vg * 0.35 : 0, this.vl);
+        t1.set(Math.sin(L.gier), 0, Math.cos(L.gier)).multiplyScalar(this.L * 0.6 + L.v);
+        this.lenke(L.unterwegs ? h.add(t1) : h, L.unterwegs ? t : this.vg, dt, L.unterwegs ? 0 : this.L * 0.4);
+        if (!L.unterwegs && d < this.L * 0.8) this.t = 99;
+      } else {
+        const r = this.lenke(this.ziel, this.tobt ? this.vl * 0.7 : schnell, dt, this.r * (this.eilt ? 1.2 : 0.5));
+        if (r.d < this.r * (this.eilt ? 1.6 : 1)) {
+          this.t = 99;
+          this.eilt = 0;
         }
       }
-    if (!n || erster === this) return null;
-    const L = erster;
-    t3.copy(L.pos);
-    const i = W.wesen.indexOf(this);
-    t3.x -= Math.sin(L.gier + ((i % 3) - 1) * 0.8) * (this.r + L.r) * (1.3 + (i % 4) * 0.35);
-    t3.z -= Math.cos(L.gier + ((i % 3) - 1) * 0.8) * (this.r + L.r) * (1.3 + (i % 4) * 0.35);
-    return t3.distanceTo(this.pos) > this.r * 1.6 ? t3.clone() : null;
+    }
+    if (this.t > this.dauer) this.tobt = 0;
+    this.bewege(dt);
+  }
+  // Zieht dieses Tier gerade zu einem Ziel?
+  get unterwegs() {
+    return this.zustand === 'frei' && !this.ruhe && !this.grast && this.sperr <= 0 && this.t < 90;
+  }
+  // Mein Platz in der Herde: versetzt neben und hinter dem Leittier, Junge dicht bei der Mutter
+  herde() {
+    const L = this.mutter || this.leit;
+    if (!L || L === this || !this.platz) return null;
+    const S = Math.sin(L.gier),
+      C = Math.cos(L.gier),
+      [q, h] = this.platz;
+    t3.set(L.pos.x + C * q - S * h, this.pos.y, L.pos.z - S * q - C * h);
+    const r = Math.hypot(t3.x, t3.z),
+      m = this.welt.R * 0.88;
+    if (r > m) {
+      t3.x *= m / r;
+      t3.z *= m / r;
+    }
+    const d = t3.distanceTo(this.pos);
+    if (this.art.raum === 'wasser') return d > this.r * 1.6 ? t3.clone() : null;
+    return this.leit.unterwegs || d > this.leit.L * 1.6 ? t3.clone() : null;
   }
   jage(dt) {
     const W = this.welt,
@@ -1044,7 +1183,7 @@ class Wesen {
         this.luft = 0.35;
         this.vy = Math.sqrt(this.L) * 1.15 + this.hoch * 0.25;
         spiel('fluegel', { laut: this.laut(0.7), hoehe: kl(1.6 - this.L * 0.1, 0.7, 1.7), seite: this.seite() });
-        if (W.staub) W.partikel.puff(this.pos.clone().setY(this.L * 0.03), 'staub', 9, this.L * 0.035);
+        if (W.staub) W.puff(this.pos.clone().setY(this.L * 0.03), 'staub', 9, this.L * 0.035);
       }
       z.ducken = 0;
       this.luft = Math.min(1, this.luft + dt * 2.6);
@@ -1109,7 +1248,7 @@ class Wesen {
           this.flugT = zuf(12, 24);
           this.v = Math.min(this.v, Math.max(this.vl, this.vg * 2));
           this.flare = 0;
-          if (W.staub) W.partikel.puff(this.pos.clone().setY(this.L * 0.03), 'staub', 7, this.L * 0.03);
+          if (W.staub) W.puff(this.pos.clone().setY(this.L * 0.03), 'staub', 7, this.L * 0.03);
           spiel('fluegel', { laut: this.laut(0.5), hoehe: 1.1, seite: this.seite() });
           if (this.zustand === 'frei') {
             this.t = 0;
@@ -1271,14 +1410,14 @@ class Wesen {
     this.bewege(dt);
     if (rueck) this.v *= -1;
     if (amm && this.bw.puls > 0.85 && Math.random() < dt * 8)
-      W.partikel.puff(t1.copy(this.pos).setY(this.pos.y + this.L * 0.1), 'blase', 2, this.L * 0.08);
+      W.puff(t1.copy(this.pos).setY(this.pos.y + this.L * 0.1), 'blase', 2, this.L * 0.08);
     if (this.v > this.vg * 2 && Math.random() < dt * 1.2) {
       spiel('schwall', { laut: this.laut(0.5), hoehe: kl(1.6 - this.L * 0.06, 0.75, 1.7), pause: 1.2, seite: this.seite() });
-      W.partikel.puff(this.pos.clone(), 'blase', 5, this.L * 0.04);
+      W.puff(this.pos.clone(), 'blase', 5, this.L * 0.04);
     }
   }
 }
-const a_ = w => w.art.masse,
+const a_ = w => w.masse,
   art_y = { fleisch: 0.2, pflanze: 0.02, fisch: 0.07 };
 
 export class Welt {
@@ -1287,7 +1426,7 @@ export class Welt {
     const akt = this.wesen.filter(w => ['jagen', 'wehren', 'futter'].includes(w.zustand)),
       l = akt.length > (this.wesen.length > 1 ? 1 : 0) ? akt : this.wesen;
     aus.set(0, 0, 0);
-    for (const w of l) aus.add(t1.copy(w.pos).setY(w.pos.y + (w.art.raum === 'land' ? w.L * 0.16 : 0)));
+    for (const w of l) aus.add(t1.copy(w.pos).setY(w.obj.position.y + (w.art.raum === 'land' ? w.L * 0.16 : 0)));
     aus.divideScalar(l.length);
     let r = 0;
     for (const w of l) r = Math.max(r, t1.copy(w.pos).sub(aus).length() + w.L * 0.55);
@@ -1315,6 +1454,78 @@ export class Welt {
   melde(t) {
     this.melde_(t);
   }
+  // Gelände unter den Tieren; in AR und im Meer ist alles eben
+  grund(x, z) {
+    return this.gelaende ? this.gelaende.hoehe(x, z) : 0;
+  }
+  tiefe(x, z) {
+    return this.gelaende ? this.gelaende.wasserTiefe(x, z) : 0;
+  }
+  get spiegel() {
+    return this.gelaende?.W.fluss ? -this.gelaende.wl : -1e6;
+  }
+  oben(x, z) {
+    return this.gelaende ? Math.max(this.gelaende.hoehe(x, z), this.spiegel) : 0;
+  }
+  puff(p, art, n, g) {
+    const y = this.oben(p.x, p.z);
+    this.partikel.puff(y ? p.clone().setY(p.y + y) : p, art, n, g, y);
+  }
+  // Wo trifft ein Fingertipp den Boden oder das Wasser?
+  trifftBoden(l, p) {
+    if (!this.gelaende) return !!l.intersectPlane(new THREE.Plane(new V(0, 1, 0), 0), p);
+    let a = 0,
+      st = this.R * 0.04;
+    for (let t = 0; t < this.R * 12; t += st) {
+      l.at(t, p);
+      if (p.y < this.oben(p.x, p.z)) {
+        let b = t;
+        for (let i = 0; i < 8; i++) {
+          const m = (a + b) / 2;
+          l.at(m, p);
+          if (p.y < this.oben(p.x, p.z)) b = m;
+          else a = m;
+        }
+        p.y = 0;
+        return true;
+      }
+      a = t;
+      st *= 1.02;
+    }
+    return false;
+  }
+  // Sobald die Landschaft steht: Tiere an gute Stellen setzen, Uferbewohner ins Wasser
+  stelleAuf() {
+    const R = this.R;
+    for (const w of this.wesen) {
+      if (w.leit && w.leit !== w) continue;
+      const nass = w.amph && this.gelaende?.W.fluss,
+        ok = (x, z) =>
+          (nass ? this.tiefe(x, z) > w.h * 0.25 : this.tiefe(x, z) < w.h * 0.25) &&
+          w.gut(x, z) &&
+          this.wesen.every(o => o === w || o.leit === w || Math.hypot(o.pos.x - x, o.pos.z - z) > (o.L + w.L) * 0.45);
+      const x0 = w.pos.x,
+        z0 = w.pos.z;
+      if (w.amBoden && !ok(x0, z0))
+        for (let i = 1; i < 160; i++) {
+          const r = Math.sqrt(i / 160) * R * 0.75,
+            x = Math.cos(i * 2.4) * r,
+            z = Math.sin(i * 2.4) * r;
+          if (!ok(x, z)) continue;
+          w.pos.x = x;
+          w.pos.z = z;
+          break;
+        }
+      const p = w.pos.clone();
+      w.setzen(p, w.gier);
+      for (const o of this.wesen)
+        if (o.leit === w && o !== w && o.amBoden) {
+          const q = o.herde() || p;
+          o.setzen(q.clone(), w.gier + zuf(-0.4, 0.4));
+        }
+    }
+    for (const w of this.wesen) if (w.mutter) w.setzen((w.herde() || w.mutter.pos).clone(), w.mutter.gier + zuf(-0.5, 0.5));
+  }
   seite(p) {
     return kl(t1.copy(p).sub(this.ohr).normalize().dot(this.ohrR), -1, 1) * 0.7;
   }
@@ -1325,14 +1536,15 @@ export class Welt {
     // ids: ['tyrannosaurus',…]
     const arten = ids.map(i => TIER[i]),
       max = Math.max(...arten.map(a => a.laenge));
-    const n = arten.length;
-    this.R = kl(Math.max(max * 1.25, 1.05 * max * Math.pow(n, 0.4), 3 * Math.min(max, 0.6)), max * 1.25, 60);
+    const gruppen = arten.map(a => trupp(a, arten.length)),
+      n = arten.reduce((s, a, i) => s + ((gruppen[i][0] + gruppen[i][1] * 0.4) * a.laenge) / max, 0),
+      viele = gruppen.some(g => g[0] > 1);
+    // Herden brauchen Platz zum Ziehen und Rennen
+    this.R = kl(Math.max(max * 1.25, (viele ? (max > 18 ? 1.2 : 1.4) : 1.05) * max * Math.pow(Math.max(n, arten.length), 0.4), 3 * Math.min(max, 0.6)), max * 1.25, 62);
     this.H = Math.max(max * 0.75, this.R * 0.5);
-    const minL = 0;
     let i = 0;
     this.vergroessert = [];
     await ladeFutter();
-    const liste = arten.flatMap(a => (a.rudel && n > 0 ? [a, a, a, a, a] : [a]));
     const mod = {};
     await Promise.all(
       [...new Set(ids)].map(async id => {
@@ -1340,29 +1552,42 @@ export class Welt {
         fort?.(Object.keys(mod).length / new Set(ids).size);
       })
     );
-    for (const a of liste) {
-      const m = mod[a.id].benutzt ? await tierModell(a.id) : mod[a.id];
-      m.benutzt = 1;
-      const s = a.laenge < minL ? minL / a.laenge : 1;
-      if (s > 1.05 && !this.vergroessert.some(x => x.a === a)) this.vergroessert.push({ a, s });
-      const w = new Wesen(this, a, m, s);
-      const wi = (i / liste.length) * 2 * PI + 0.6,
-        r = liste.length === 1 ? 0 : this.R * (a.raum === 'luft' ? 0.6 : 0.52) * (a.rudel ? 0.9 + (i % 3) * 0.1 : 1);
-      w.setzen(
-        t1
-          .set(
-            Math.cos(wi) * r,
-            a.raum === 'luft' ? w.hoch : a.raum === 'wasser' && !w.boden ? this.H * (0.3 + (0.4 * (i % 3)) / 2) : 0,
-            Math.sin(wi) * r
-          )
-          .clone(),
-        a.raum === 'luft' ? -wi : zuf(0, 6)
-      );
-      w.satt = zuf(5, 9);
-      this.wesen.push(w);
-      this.gruppe.add(w.obj);
-      i++;
+    for (const [ai, a] of arten.entries()) {
+      const [gross, klein] = gruppen[ai],
+        wi = (ai / arten.length) * 2 * PI + 0.6,
+        r = arten.length === 1 ? 0 : this.R * (a.raum === 'luft' ? 0.6 : 0.52),
+        mitte = new V(Math.cos(wi) * r, 0, Math.sin(wi) * r);
+      let leit = null;
+      const eltern = [];
+      for (let k = 0; k < gross + klein; k++) {
+        const m = mod[a.id].benutzt ? await tierModell(a.id) : mod[a.id],
+          jung = k >= gross,
+          s = jung ? (k % 2 ? 0.4 : 0.52) : 1;
+        m.benutzt = 1;
+        const w = new Wesen(this, a, m, s, jung);
+        if (gross + klein > 1) {
+          w.leit = leit ||= w;
+          if (jung) {
+            w.mutter = eltern[(k - gross + 1) % gross];
+            const seite = k % 2 ? 1 : -1;
+            w.platz = [seite * (w.mutter.L * 0.24 + w.L * 0.2), w.mutter.L * 0.06];
+          } else {
+            const reihe = Math.ceil(k / 2);
+            w.platz = [(k % 2 ? 1 : -1) * reihe * w.L * 0.62, reihe * w.L * zuf(0.45, 0.75)];
+            eltern.push(w);
+          }
+        }
+        t1.copy(mitte);
+        if (a.raum !== 'land' && k) t1.add(t2.set(zuf(-1, 1), 0, zuf(-1, 1)).multiplyScalar(w.L * 2.2));
+        t1.y = a.raum === 'luft' ? w.hoch : a.raum === 'wasser' && !w.boden ? this.H * (0.3 + (0.4 * (i % 3)) / 2) : 0;
+        w.setzen(t1.clone(), a.raum === 'luft' ? -wi : k ? leit.gier : zuf(0, 6));
+        w.satt = zuf(5, 9);
+        this.wesen.push(w);
+        this.gruppe.add(w.obj);
+        i++;
+      }
     }
+    if (this.raum === 'land') this.stelleAuf();
   }
   wirf(art, von, nach) {
     for (const h of this.hindernisse) {
@@ -1375,6 +1600,20 @@ export class Welt {
         nach.z = h.z + (z / e) * m;
       }
     }
+    // Futter landet dort, wo jemand hinkommt, der es mag
+    const esser = this.wesen.filter(w => mag(w.art, art)),
+      flach = Math.max(...(esser.length ? esser : this.wesen).map(w => w.watet || 1e9));
+    if (this.tiefe(nach.x, nach.z) > flach * 0.9)
+      suche: for (let r = 1; r < 30; r++)
+        for (let k = 0; k < 12; k++) {
+          const x = nach.x + Math.cos(k * 0.524) * r * this.R * 0.05,
+            z = nach.z + Math.sin(k * 0.524) * r * this.R * 0.05;
+          if (Math.hypot(x, z) < this.R * 0.85 && this.tiefe(x, z) < flach * 0.7) {
+            nach.x = x;
+            nach.z = z;
+            break suche;
+          }
+        }
     const wer = this.wesen.filter(w => mag(w.art, art)),
       gr = Math.max(...(wer.length ? wer : this.wesen).map(w => (w.art.raum === 'luft' ? w.L * 0.5 : w.L))),
       g = kl(gr * (art === 'pflanze' ? 0.13 : 0.1), art === 'fisch' ? 0.05 : 0.04, 1.3);
@@ -1456,8 +1695,9 @@ export class Welt {
           f.liegt = true;
           f.obj.rotation.set(0, f.dreh, f.art === 'fisch' && this.raum === 'land' ? PI / 2 : 0);
           if (this.raum === 'land') {
-            spiel('schritt_klein', { laut: 0.6, hoehe: 0.8 });
-            this.partikel.puff(f.pos.clone(), 'staub', 4, f.g * 0.5);
+            const nass = this.tiefe(f.pos.x, f.pos.z) > 0.02;
+            spiel(nass ? 'schwall' : 'schritt_klein', { laut: 0.6, hoehe: nass ? 1.5 : 0.8 });
+            this.puff(f.pos.clone(), nass ? 'gischt' : 'staub', nass ? 12 : 4, f.g * (nass ? 0.25 : 0.5));
           }
         }
       } else if (this.raum === 'wasser' && f.pos.y > f.g * 0.3) {
@@ -1465,6 +1705,7 @@ export class Welt {
         f.obj.rotation.y += dt * 0.3;
       } else if (this.raum === 'land') f.pos.y = f.g * (art_y[f.art] || 0.1);
       f.obj.position.copy(f.pos);
+      f.obj.position.y += this.oben(f.pos.x, f.pos.z);
       if (f.weg) {
         f.obj.removeFromParent();
       }
@@ -1479,7 +1720,7 @@ export class Welt {
       if (!s.fest) {
         s.p.lerpVectors(s.von, zi, Math.min(u, 1));
         s.p.y += Math.sin(Math.min(u, 1) * PI) * 0.5 * s.w.s;
-        s.m.position.copy(s.p);
+        s.m.position.copy(s.p).setY(s.p.y + this.oben(s.p.x, s.p.z));
         if (s.p.distanceTo(alt) > 1e-4) {
           t2.copy(s.p).sub(alt).normalize();
           s.m.quaternion.setFromUnitVectors(t3.set(0, 0, 1), t2);
@@ -1490,7 +1731,7 @@ export class Welt {
         }
       } else {
         s.p.y = Math.max(0.03, s.p.y - dt * 3 * s.w.s);
-        s.m.position.copy(s.p);
+        s.m.position.copy(s.p).setY(s.p.y + this.oben(s.p.x, s.p.z));
         s.m.rotation.x *= 0.9;
       }
     }
@@ -1516,7 +1757,7 @@ export class Welt {
         p.copy(j.mp)
           .multiplyScalar(w.s)
           .applyAxisAngle(t2.set(0, 1, 0), w.gier)
-          .add(w.pos);
+          .add(w.obj.position);
         ray.closestPointToPoint(p, q);
         const d = q.distanceTo(p),
           nr = Math.max(w.L * (/^(b|kopf)/.test(j.n) ? 0.1 : /^(h|s)\d/.test(j.n) ? 0.06 : 0.05), this.R * 0.012);

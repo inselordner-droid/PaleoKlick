@@ -330,7 +330,7 @@ export const rau = (x, y) => {
   return (hs(i, j) * (1 - f) + hs(i + 1, j) * f) * (1 - g) + (hs(i, j + 1) * (1 - f) + hs(i + 1, j + 1) * f) * g;
 };
 // Dasselbe Rauschen als kleines Bild: ein Zugriff statt vier Berechnungen je Bildpunkt
-const rauBild = (() => {
+export const rauBild = (() => {
   const n = 256,
     d = new Uint8Array(n * n * 4);
   let s = 9241;
@@ -345,7 +345,7 @@ const rauBild = (() => {
   t.needsUpdate = true;
   return t;
 })();
-const RAUBILD =
+export const RAUBILD =
   'uniform sampler2D uRau;float rau(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uRau,(i+f+.5)/256.).r;}';
 const teile = {}; // Pflanze → Bauteile mit gemeinsamem Material
 export async function teil(id) {
@@ -362,12 +362,12 @@ export async function teil(id) {
       geo.computeBoundingBox();
       b.union(geo.boundingBox);
       const blatt = o.material.name === 'blatt',
-        fern = blatt ? lichte(geo, 0.4) : await vereinfache(geo, o.material.name === 'rinde' ? 0.3 : 0.16);
+        fern = blatt ? lichte(geo, 0.4) : await vereinfache(geo, /rinde|birke/.test(o.material.name) ? 0.3 : 0.16);
       T.push({
         geo,
         fern,
         schatten: fern === geo ? null : mitIndex(fern, fern.index.array),
-        winzig: blatt || o.material.name === 'rinde' ? fern : await vereinfache(geo, 0.05, 0.2),
+        winzig: blatt || /rinde|birke/.test(o.material.name) ? fern : await vereinfache(geo, 0.05, 0.2),
         mat: M[o.material.name] || stein(o.material, id),
         blatt,
       });
@@ -727,6 +727,24 @@ ${W.moos ? 'float mo=smoothstep(.38,.82,rau(vW.xz/sk*4.+9.)*.5+rau(vW.xz/sk*17.)
     s.onBeforeRender = () => geo.setDrawRange(0, 0);
     this.pflanzen.add(s);
   }
+  halmStoff() {
+    const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.6 });
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, wind);
+      durch(s);
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\nattribute vec2 aWind;varying float vH;${WIND}`)
+        .replace(
+          '#include <begin_vertex>',
+          'vec3 transformed=position;vH=position.y;transformed+=transpose(mat3(instanceMatrix))*wehe(instanceMatrix[3].xyz,aWind,1.1)/pow(length(instanceMatrix[0].xyz),2.)*length(instanceMatrix[1].xyz)*2.;'
+        );
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vH;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.42+.72*vH;');
+    };
+    m.customProgramCacheKey = () => 'wiese';
+    return m;
+  }
   wiese(R, rnd, [f1, f2]) {
     const g = new THREE.BufferGeometry(),
       P = [],
@@ -770,21 +788,7 @@ ${W.moos ? 'float mo=smoothstep(.38,.82,rau(vW.xz/sk*4.+9.)*.5+rau(vW.xz/sk*17.)
     g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     g.setAttribute('aWind', new THREE.Float32BufferAttribute(Wd, 2));
     g.setIndex(I);
-    const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.6 });
-    m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, wind);
-      durch(s);
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec2 aWind;varying float vH;${WIND}`)
-        .replace(
-          '#include <begin_vertex>',
-          'vec3 transformed=position;vH=position.y;transformed+=transpose(mat3(instanceMatrix))*wehe(instanceMatrix[3].xyz,aWind,1.1)/pow(length(instanceMatrix[0].xyz),2.)*length(instanceMatrix[1].xyz)*2.;'
-        );
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vH;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.42+.72*vH;');
-    };
-    m.customProgramCacheKey = () => 'wiese';
+    const m = this.halmStoff();
     const n = 5200,
       im = new THREE.InstancedMesh(g, m, n),
       d = new THREE.Object3D(),

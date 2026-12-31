@@ -70,6 +70,9 @@ t('dodo','Dodo',{era:'heute',zeit:0,ort:[-20.2,57.5],land:'Mauritius',art:'zwei'
 t('tiefseeassel','Tiefsee-Assel',{era:'heute',zeit:0,ort:[24.5,-77.5],land:'Tiefsee bei den Bahamas',art:'assel',raum:'wasser',kost:'alles',laenge:.055,masse:.02,geh:.03,lauf:.09,
   satz:'Eine Verwandte der Kellerassel. Aber am Meeresgrund!',fakten:['Sie läuft auf 14 Beinen über den Boden der Tiefsee.','Sie frisst, was von oben herabsinkt.','Ihre Verwandten, die Riesenasseln, werden so groß wie eine Katze.']}),
 ];
+// Weitere Arten, die in Gruppen lebten oder gemeinsam gefunden wurden
+for (const a of TIERE)
+  if (/^(stegosaurus|pachycephalosaurus|albertosaurus|velociraptor|pteranodon|pterodactylus|dodo|moa|urmensch|dorudon|ammonit)/.test(a.id)) a.herde = 1;
 export const TIER = Object.fromEntries(TIERE.map(x => [x.id, x]));
 // Wer jagt wen? Nur Fleisch- und Fischfresser, Beute nicht zu groß.
 export function jagt(a, b) {

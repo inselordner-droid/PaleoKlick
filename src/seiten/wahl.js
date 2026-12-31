@@ -4,6 +4,7 @@ import { I } from '../symbole.js';
 import * as K from '../klang.js';
 import { $, $$, app, ZEIT, SCHICHT, weltbild, zahl, laenge, kopf, melde, tonKnopf, wechsel } from './gemein.js';
 import { geh, zurueck } from './wege.js';
+import { trupp } from '../welt.js';
 import { zeigeGlobus } from './globus.js';
 import { zeigeBuehne } from './spiel.js';
 
@@ -64,7 +65,7 @@ const idee = ([name, ids]) => {
 };
 const karte = a =>
   `<button class="karte" data-tier="${a.id}" aria-pressed="false">
-    ${bild(a.id, 150, 100)}<span>${a.name}</span><small>${laenge(a)}${a.rudel ? ` · ${I.gruppe}5` : ''}</small>
+    ${bild(a.id, 150, 100)}<span>${a.name}</span><small>${laenge(a)}${trupp(a)[0] > 1 ? ` · ${I.gruppe}${trupp(a)[0] + trupp(a)[1]}` : ''}</small>
   </button>`;
 
 function fuelle() {

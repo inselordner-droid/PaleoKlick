@@ -1,7 +1,7 @@
 // Gemeinsames Material für alle Pflanzen: ein Blatt-Atlas, eine Rinde, ein Wind. Dadurch wirkt die Natur wie aus einem Guss.
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-export const wind = { uZ: { value: 0 }, uWind: { value: 1 }, uTon: { value: new THREE.Color(1, 1, 1) }, uNah: { value: 0 } };
+export const wind = { uZ: { value: 0 }, uWind: { value: 1 }, uTon: { value: new THREE.Color(1, 1, 1) }, uNah: { value: 0 }, uSchnee: { value: 0 } };
 const L = new THREE.TextureLoader();
 let mats = null;
 const lade = (u, srgb, wdh) =>
@@ -42,8 +42,13 @@ vec3 o0=vec3(0.);float gs=1.;mat3 inM=mat3(1.);
 vec3 we=wehe(o0+inM*position,aWind,max(length(position)*.55,1.2)*gs);transformed+=transpose(inM)*we/(gs*gs);vHell=.86+.28*fract(sin(dot(o0.xz,vec2(12.98,78.23)))*437.5);`
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vHell;uniform vec3 uTon;')
+      .replace('#include <common>', '#include <common>\nvarying float vHell;uniform vec3 uTon;uniform float uSchnee;')
       .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb*=vHell${blatt ? '*uTon' : ''};`);
+    // Schnee bleibt auf allem liegen, was nach oben zeigt
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\nif(uSchnee>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.72),smoothstep(.15,.6,(vec4(normal,0.)*viewMatrix).y)*uSchnee*.8);'
+    );
     if (blatt)
       s.fragmentShader = s.fragmentShader.replace(
         '#include <lights_fragment_end>',
@@ -55,6 +60,37 @@ vec3 we=wehe(o0+inM*position,aWind,max(length(position)*.55,1.2)*gs);transformed
   };
   m.customProgramCacheKey = () => 'natur' + (blatt ? 'B' : 'R');
   return m;
+};
+// Birkenrinde: weiß mit dunklen Querstrichen, unten rissig. Wird gezeichnet, nicht geladen
+const birkenbild = () => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#d9d4c8';
+  x.fillRect(0, 0, 256, 256);
+  let s = 77;
+  const z = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 260; i++) {
+    x.fillStyle = `rgba(${z() < 0.5 ? '255,250,240' : '150,140,125'},${0.12 + z() * 0.2})`;
+    x.fillRect(z() * 256 - 20, z() * 256, 20 + z() * 70, 1 + z() * 4);
+  }
+  for (let i = 0; i < 46; i++) {
+    const a = z() * 256,
+      b = z() * 250,
+      w = 8 + z() * z() * 70,
+      h = 1.5 + z() * z() * 9;
+    x.fillStyle = `rgba(38,32,28,${0.55 + z() * 0.4})`;
+    for (const d of [0, -256]) {
+      x.beginPath();
+      x.ellipse(a + d + w / 2, b, w / 2, h / 2, 0, 0, 7);
+      x.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
 };
 export async function naturMaterial() {
   return (mats ||= (async () => {
@@ -87,6 +123,7 @@ export async function naturMaterial() {
         }),
         0
       ),
+      birke: verpflanze(new THREE.MeshStandardMaterial({ name: 'birke', map: birkenbild(), roughness: 0.9, vertexColors: true }), 0),
     };
   })());
 }

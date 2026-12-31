@@ -570,7 +570,8 @@ export class Bewegung {
       else this.aktionen(A, u, p);
     }
     this.wz = (this._wz ||= new V3()).copy(this.becken);
-    const inWasser = this.art.raum === 'wasser' || (this.art.auchWasser && z.wasser);
+    const inWasser = this.art.raum === 'wasser';
+    w.schw = nah(w.schw || 0, z.schwimmt ? 1 : 0, 3, dt);
     if (T === 'fisch') this.fisch(dt, p);
     else if (T === 'wal') this.wal(dt, p);
     else if (T === 'paddel') this.paddel(dt, p);
@@ -910,7 +911,7 @@ export class Bewegung {
       l = this.schwanzLag[i];
       const ru =
           (Math.sin(s * this.takt * 0.8 - x * 0.55) * 0.06 + Math.sin(s * this.takt * 0.31 - x * 0.8 + 1) * 0.07 * u) * (1 - geht * 0.5),
-        sw = Math.sin(f - d2 - x * 0.5) * (T === 'spreiz' ? 0.3 : 0.13) * geht * (1 - gal * 0.7);
+        sw = Math.sin(f - d2 - x * 0.5) * mix(T === 'spreiz' ? 0.3 : 0.13, 0.75, w.schw) * geht * (1 - gal * 0.7);
       this.dreh(
         this.schwanz[i],
         (-p.nick * 0.45 * 1.4) / n +
