@@ -6,8 +6,9 @@ import { Bewegung, kl, mix, weich } from './bewegung.js';
 import { tierModell, raeumeTier } from './laden.js';
 import { TIER } from './daten/tiere.js';
 import { Welt, amphibisch } from './welt.js';
-import { Umgebung, nah, RAUSCH } from './umgebung.js';
+import { nah, RAUSCH } from './umgebung.js';
 import { Landschaft } from './landschaft.js';
+import { Meer } from './meer.js';
 import { ortFuer } from './daten/orte.js';
 import { baueKern } from './kern.js';
 import { wind } from './natur.js';
@@ -244,6 +245,7 @@ export class Buehne {
         u = this.umgebung,
         frei = this.welt.R * 0.03;
       p.y = Math.max(p.y, u?.wasser ? Math.max(u.hoehe(p.x, p.z), u.W.tauch ? -1e3 : -u.wl) + frei : (u?.boden ? u.hoehe(p.x, p.z) : 0) + frei);
+      if (u?.decke) p.y = Math.min(p.y, u.decke - this.welt.R * 0.06);
       // Genau auf der Wasserlinie: oben Luft, unten Wasser, wie durch eine halb eingetauchte Scheibe
       const h = u?.wasser?.material.uniforms.uHalb;
       if (h) {
@@ -434,7 +436,7 @@ export class Buehne {
     if (u) s.position.copy(u.sonne).multiplyScalar(w * 2.6);
     else s.position.set(w * 0.9, w * 1.9, w * 1.1);
     s.intensity = u ? u.licht.staerke : 2.6;
-    this.himmel.intensity = u ? 0.55 : 0.9;
+    this.himmel.intensity = u ? (wasser ? 1.15 : 0.55) : 0.9;
     s.target.position.set(0, 0, 0);
     if (this.ar) {
       s.position.add(this.wurzel.position);
@@ -666,18 +668,19 @@ export class Buehne {
     const w = new Welt({ raum: wasser ? 'wasser' : 'land', melde: t => this.hoer.melde(t) });
     await w.bevoelkern(ids, fort);
     if (this.lade !== ich) return false;
-    const u = wasser ? new Umgebung() : new Landschaft(ortFuer(ids, era, i => amphibisch(TIER[i])));
-    const auge = wasser ? w.H * 0.55 : Math.max(w.R * (u.auge || 0.26), 0.1);
-    if (wasser) await u.baue(era, w.R, w.H, wasser, auge);
+    const u = wasser ? new Meer(ids.map(i => TIER[i])) : new Landschaft(ortFuer(ids, era, i => amphibisch(TIER[i])));
+    const auge = wasser ? w.H * 0.42 : Math.max(w.R * (u.auge || 0.26), 0.1);
+    if (wasser) await u.baue(w.R, w.H, this.renderer);
     else await u.baue(w.R, Math.max(...w.wesen.map(x => x.bw.H * x.s)), this.renderer);
     if (this.lade !== ich) return false;
     w.weide = u.weide;
     w.hindernisse = u.hindernisse;
     this.welt = w;
     this.umgebung = u;
-    if (!wasser) {
-      w.gelaende = u;
-      w.stelleAuf();
+    if (wasser) w.meer = u;
+    else w.gelaende = u;
+    {
+      if (!wasser) w.stelleAuf();
       u.guete(this.guete);
       const pm = new THREE.PMREMGenerator(this.renderer);
       this.eigenesLicht = u.himmelslicht(pm);
@@ -696,7 +699,7 @@ export class Buehne {
     this.kamera.fov = 42;
     this.o.dreh = false;
     this.o.fak = 1;
-    this.o.yaw = this.o.syaw = wasser ? 0.6 : 0;
+    this.o.yaw = this.o.syaw = 0;
     this.modus = 'welt';
     this.passe();
     this.o.d = Math.min(this.o.d, w.R * (innerWidth < innerHeight ? 2.7 : 2.2));
@@ -778,7 +781,7 @@ export class Buehne {
     if (this.welt) {
       this.welt.hindernisse = v ? this.umgebung.hindernisse : [];
       this.welt.weide = v ? this.umgebung.weide : [];
-      this.welt.gelaende = v && this.umgebung.boden ? this.umgebung : null;
+      this.welt[this.welt.raum === 'wasser' ? 'meer' : 'gelaende'] = v && this.umgebung.boden ? this.umgebung : null;
     }
   }
 

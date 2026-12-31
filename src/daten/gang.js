@@ -65,3 +65,25 @@ const WER = {
 };
 const VON = Object.fromEntries(Object.entries(WER).flatMap(([k, l]) => l.split(' ').map(i => [i, VORBILD[k]])));
 export const gangVon = id => VON[id] || {};
+
+// Wie schwimmt ein Tier? Die Welle läuft vom Kopf zur Schwanzspitze durch den ganzen Körper.
+// welle: seitlicher Ausschlag je Seite in Körperlängen [Nase, kleinster Wert, wo (0 Nase … 1 Schwanzspitze), Schwanzspitze, Anstieg]
+//        Anstieg 2 = Ausschlag wächst erst zum Schwanz hin (Hai), nahe 1 = der ganze Körper schlängelt (Aal)
+// lam: Wellenlänge in Körperlängen · auf: Welle geht auf und ab statt seitlich (Wale) · hz: Schläge je Sekunde bei 1 m Länge
+// bieg: so weit krümmt sich der Körper höchstens in die Kurve (Winkel zwischen Kopf und Schwanz) · roll: Schräglage in der Kurve
+// gleit: Schläge bis zur nächsten Gleitphase (0 = schwimmt durch) · kieme: Pumpen mit dem Kiefer · blick: so weit dreht der Vorderkörper beim Schauen mit
+const SCHWIMM = {
+  megalodon: { welle: [0.034, 0.014, 0.27, 0.1, 1.9], lam: 0.98, hz: 0.95, bieg: 0.85, roll: 0.5, gleit: 4, kieme: 0.03, blick: 0.3 },
+  mosasaurus: { welle: [0.032, 0.014, 0.25, 0.1, 1.6], lam: 0.86, hz: 0.95, bieg: 1.15, roll: 0.45, gleit: 4, blick: 0.35 },
+  coelacanth: { welle: [0.026, 0.012, 0.28, 0.09, 1.9], lam: 1.05, hz: 0.8, bieg: 0.8, roll: 0.3, kieme: 0.09, blick: 0.25 },
+  tiktaalik: { welle: [0.034, 0.02, 0.2, 0.1, 1.3], lam: 0.78, hz: 0.9, bieg: 1.2, roll: 0.25, kieme: 0.06, blick: 0.4 },
+  diplocaulus: { welle: [0.028, 0.018, 0.2, 0.1, 1.25], lam: 0.72, hz: 0.9, bieg: 1.3, roll: 0.2, kieme: 0.06, blick: 0.35 },
+  tullimonstrum: { welle: [0.024, 0.012, 0.38, 0.1, 1.6], lam: 0.9, hz: 0.8, bieg: 0.9, roll: 0.3, blick: 0.2 },
+  basilosaurus: { welle: [0.024, 0.016, 0.18, 0.076, 1.15], lam: 0.68, auf: 1, hz: 0.85, bieg: 1.3, roll: 0.4, blick: 0.3 },
+  dorudon: { welle: [0.024, 0.008, 0.3, 0.11, 1.8], lam: 1.25, auf: 1, hz: 0.85, bieg: 0.75, roll: 0.5, gleit: 5, blick: 0.25 },
+  plesiosaurus: { welle: [0, 0, 0.6, 0.014, 1.6], lam: 0.9, hz: 0.7, bieg: 1.2, roll: 0.5, gleit: 3 },
+  pistosaurus: { welle: [0.004, 0.003, 0.42, 0.05, 1.6], lam: 0.85, hz: 0.7, bieg: 1.2, roll: 0.45 },
+  sahonachelys: { welle: [0, 0, 0.7, 0.012, 1.4], lam: 0.9, hz: 0.7, bieg: 0.8, roll: 0.35 },
+  opabinia: { welle: [0.012, 0.01, 0.35, 0.045, 1.5], lam: 0.9, auf: 1, hz: 1.3, bieg: 0.7, roll: 0.4 },
+};
+export const schwimmVon = id => SCHWIMM[id] || SCHWIMM.coelacanth;

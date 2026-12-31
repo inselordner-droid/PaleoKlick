@@ -1,7 +1,7 @@
 // Bewegungsmodell: Alle Tiere haben dasselbe Skelettschema (Ruhedrehung = Identität, +Z vorn, +Y oben, +X links, Meter).
 // Gangarten entstehen aus Beinlänge und Tempo (Froude-Zahl nach Alexander), Füße bleiben beim Auftreten am Boden stehen.
 import { Mimik } from './gesicht.js';
-import { gangVon } from './daten/gang.js';
+import { gangVon, schwimmVon } from './daten/gang.js';
 import * as THREE from 'three';
 const { Vector3: V3, Quaternion: Q4, Euler } = THREE;
 const PI = Math.PI,
@@ -286,6 +286,8 @@ export class Bewegung {
     this.reichZiel = new V3();
     this.schwanzLag = this.schwanz.map(() => 0);
     this.schwanzV = this.schwanz.map(() => 0);
+    if (['fisch', 'wal', 'paddel', 'lappen'].includes(this.typ)) this.baueAchse(kette);
+    if (this.typ === 'ammonit') this.fangarme = [...'ABCDEFGHIJ'].map(b => kette('t' + b)).filter(c => c.length);
     this.vAlt = 0;
     this.gierAlt = 0;
     this.aktion = null;
@@ -850,6 +852,15 @@ export class Bewegung {
       p.nick -= 0.5 * (1 - fl);
       p.halsN -= 0.28 * (1 - fl) * (1 - w.reich);
       p.kopfN += 0.62 * (1 - fl);
+    }
+    // Sprung: Hocke und Landung federn, in der Luft gestreckt, vor dem Aufsetzen Oberkörper zurück
+    const spr = (this.sprung = z.sprung || null);
+    if (spr) {
+      p.hoch -= H * 0.2 * spr.federn;
+      p.nick += (0.14 - 0.34 * spr.vor) * spr.luft + 0.12 * spr.federn;
+      p.halsN += 0.12 * spr.luft * (1 - spr.vor);
+      p.sx -= 0.35 * spr.luft * spr.vor;
+      p.arm += 0.7 * spr.luft;
     }
     // Reichen nach Futter/Beute
     const will = z.reich ? 1 : 0;
@@ -1422,6 +1433,17 @@ export class Bewegung {
           b.kippAb = b.kipp;
         }
       }
+      const sp = this.sprung?.luft || 0;
+      if (sp > 0.01) {
+        // In der Luft hängt der Fuß am Körper: erst nach hinten gestreckt, dann nach vorn zur Landung
+        const v = this.sprung.vor;
+        a2.copy(b.ruhe);
+        a2.z += H * (mix(b.hinten ? -0.45 : 0.1, b.hinten ? 0.3 : 0.45, v) + (b.s > 0 ? 0.06 : -0.06));
+        this.zuWelt(a2, b.nach);
+        b.anker.lerp(b.nach, sp);
+        b.schwingt = false;
+        b.yaw = this.gier;
+      }
       let hebe = 0,
         kipp = 0,
         zehe = 0,
@@ -1465,6 +1487,7 @@ export class Bewegung {
         zehe = kipp * 0.42 * plump;
         kralle = -zehe;
       } // Abrollen über die Zehen: Die Zehen bleiben flach liegen, die Ferse hebt sich
+      if (sp > 0.01) kipp = mix(kipp, 0.9 * (1 - this.sprung.vor), sp);
       if (lg > 0.01) kipp = mix(kipp, this.typ === 'spreiz' ? 0 : b.hinten ? -1.2 : 1.1, lg); // im Liegen: hinten liegt der Lauf flach mit der Ferse nach hinten, vorn klappt die Hand unter
       {
         const t = this.erst ? 1 : 1 - Math.exp((-dt * 11) / (steht ? 0.4 * Math.sqrt(H) : Math.min(b.schwingt ? b.dauer : 9, g.duty / f0)));
@@ -1531,6 +1554,11 @@ export class Bewegung {
         }
         a1.y = hebe - u;
       } else a1.y = b.ruhe.y + hebe;
+      if (sp > 0.01) {
+        const zu = H * 0.24 * sp * Math.sin(PI * kl(0.15 + this.sprung.vor * 0.7));
+        a1.y += zu;
+        hebe += zu;
+      }
       if (hebe > 0) {
         // Der Fuß hebt sich nur so weit, wie sich das Bein falten lässt, ohne dass das Knie über die Hüfte steigt
         const hoch = a1.y,
@@ -2036,52 +2064,260 @@ export class Bewegung {
   }
 
   // ---------- Wasser ----------
+  // Körperachse von der Nase bis zur Schwanzspitze: Jedes Glied kennt seine Lage (x = 0 Nase … 1 Schwanzspitze) und seinen Nachbarn zur Wurzel hin.
+  baueAchse(kette) {
+    const k = this.k,
+      S = (this.sw = schwimmVon(this.art.id)),
+      reihe = [this.kopf, ...[...this.hals].reverse(), ...[...this.rumpf].reverse(), ...this.schwanz],
+      n = reihe.length,
+      w = reihe.indexOf(this.rumpf[0]);
+    const ende = this.i[`s${this.schwanz.length - 1}_t`];
+    // Grenzen der Glieder: vor der Wurzel sitzt das Gelenk hinten am Glied, dahinter vorn
+    const P = [k[this.kopfTip ?? this.kopf].r];
+    for (let i = 0; i < w; i++) P.push(k[reihe[i]].r);
+    for (let i = w + 1; i < n; i++) P.push(k[reihe[i]].r);
+    P.push(
+      ende !== undefined
+        ? k[ende].r
+        : a1
+            .copy(k[reihe[n - 1]].r)
+            .add(k[reihe[n - 1]].tip)
+            .clone()
+    );
+    const X = new Float64Array(n + 1);
+    for (let i = 1; i <= n; i++) X[i] = X[i - 1] + Math.max(1e-6, P[i].distanceTo(P[i - 1]));
+    this.achsL = X[n];
+    for (let i = 0; i <= n; i++) X[i] /= this.achsL;
+    const m = new Float64Array(n);
+    let sm = 0;
+    for (let i = 0; i < n; i++) {
+      const x = (X[i] + X[i + 1]) / 2;
+      sm += m[i] = (X[i + 1] - X[i]) * (0.03 + Math.sin(PI * Math.pow(x, 0.75)) ** 2);
+    }
+    for (let i = 0; i < n; i++) m[i] /= sm;
+    const feld = () => new Float64Array(n);
+    this.ax = {
+      n,
+      w,
+      reihe,
+      X,
+      m,
+      mitte: (X[w] + X[w + 1]) / 2,
+      aus: new Float64Array(n + 1), // Auslenkung an den Gliedgrenzen
+      gier: feld(),
+      nick: feld(),
+      roll: feld(),
+      q: reihe.map(() => new Q4()),
+      // Kurve, Steigen und Schräglage beginnen vorn und laufen verzögert nach hinten
+      bieg: feld(),
+      steig: feld(),
+      kipp: feld(),
+      starr: this.art.rudert ? this.hals.length : 1e9, // Panzer: ab hier biegt sich bis zur Wurzel nichts
+      f: { bieg: { x: 0, v: 0 }, steig: { x: 0, v: 0 }, kipp: { x: 0, v: 0 } },
+    };
+    this.schlag = { amp: 0.4, vor: 0.4, an: 1, bis: 0, flosse: 0, kieme: 0, schub: 0, v: 0, steh: 1 };
+    // Rücken-, After- und Schwanzflossen geben dem Wasser nach. hoch/quer: wohin die Flosse zeigt, x: wo sie am Körper sitzt
+    this.segel = [
+      ['rfl', 1, 0, 0.22],
+      ['rfh', 1, 0, 0.3],
+      ['afl', -1, 0, 0.3],
+      ['sflO', 1, 0, 0.25],
+      ['sflU', -1, 0, 0.25],
+      ['flkL', 0, 1, 0.42],
+      ['flkR', 0, -1, 0.42],
+    ].flatMap(([name, hoch, quer, weichheit]) => {
+      const c = kette(name);
+      if (!c.length) return [];
+      const z = k[c[0]].r.z;
+      let i = 0;
+      while (i < n && P[i + 1].z > z) i++;
+      return [{ c, hoch, quer, weichheit, x: Math.min(1, X[Math.min(i, n)]) }];
+    });
+    // Wie weit hängen die Flossen in Ruhe herab? Mehr als 20 Grad werden beim Schwimmen ausgeglichen
+    this.haengt = [this.fv[0], this.fh[0]].map(c => {
+      if (c.length < 2) return 0;
+      const o = k[c[0]].r,
+        t = k[c.at(-1)].r;
+      return kl(Math.atan2(o.y - t.y, Math.abs(t.x - o.x)) - 0.35, 0, 0.5);
+    });
+    this.lappenK = [kette('lapL'), kette('lapR')];
+  }
+  // Ausschlag der Körperwelle an der Stelle x (0 Nase … 1 Schwanzspitze)
+  hub(x) {
+    const W = this.sw.welle,
+      klein = W[1],
+      wo = W[2];
+    if (x < wo) {
+      const u = 1 - x / wo;
+      return klein + (W[0] - klein) * u * u;
+    }
+    return klein + (W[3] - klein) * Math.pow((x - wo) / (1 - wo), W[4]);
+  }
+  // Takt der Schläge: schneller und kräftiger beim Beschleunigen, im Wechsel mit Gleiten, im Stand nur sanftes Schweben
   schwimmBasis(dt, p, hz) {
     const w = this.w,
+      s = this.schlag,
+      S = this.sw,
+      L = this.art.laenge,
       m = kl(w.v / this.art.lauf);
-    this.sp = (this.sp || 0) + dt * TAU * hz * mix(0.55, 2.6, m);
-    this.kraft = mix(0.4, 1, m);
-    this.wz.y += p.hoch;
+    if (this.erst) s.v = w.v;
+    const zug = dt > 0 ? kl(((w.v - s.v) / dt / this.art.lauf) * 1.4) : 0;
+    s.v = w.v;
+    s.schub = nah(s.schub, zug, zug > s.schub ? 5 : 1.2, dt);
+    s.steh = 1 - weich(0.015, 0.12, m);
+    const ruhig = kl(2.6 / Math.sqrt(L), 0.7, 3); // große Tiere gleiten länger
+    if (S.gleit) {
+      const muss = m > 0.5 || s.schub > 0.25 || w.angst > 0.3 || Math.abs(w.steig) > 0.3 || s.steh > 0.5;
+      if (muss) {
+        s.an = 1;
+        s.bis = this.zeit + 1.5 / ruhig;
+      } else if (this.zeit > s.bis) {
+        s.an = 1 - s.an;
+        const laune = 1 + 0.35 * Math.sin(this.zeit * 1.7);
+        s.bis = this.zeit + (s.an ? (S.gleit * laune) / (hz * mix(0.55, 2.6, m)) : (3.4 * laune) / ruhig);
+      }
+    }
+    const ziel = s.steh > 0.5 ? 0.22 : s.an ? mix(0.62, 1, weich(0.1, 0.75, m)) + 0.28 * s.schub : 0.07;
+    const r = (ziel > s.amp ? 3 : 1.9) * ruhig; // zwei Stufen, damit Schläge weich ein- und ausklingen
+    s.vor = this.erst ? ziel : nah(s.vor, ziel, r, dt);
+    s.amp = this.erst ? ziel : nah(s.amp, s.vor, r, dt);
+    const schritt = dt * TAU * hz * mix(0.55, 2.6, m) * (1 + 0.3 * s.schub) * (S.gleit ? mix(0.45, 1, kl(s.amp / 0.5)) : 1);
+    this.sp = (this.sp || 0) + schritt;
+    s.flosse += schritt * 0.5 + dt * 0.9 * s.steh; // eigener Takt der paarigen Flossen
+    this.kraft = s.amp;
+    this.wz.y += p.hoch + Math.sin(this.zeit * 0.75 * Math.sqrt(ruhig)) * L * mix(0.004, 0.011, s.steh);
     this.wz.z += p.vor;
     return this.sp;
+  }
+  // Feder für den vordersten Wert: schwingt leicht über und kommt zur Ruhe. Kleine feste Teilschritte, damit jede Bildrate gleich aussieht
+  feder(f, ziel, w0, dt) {
+    if (this.erst) {
+      f.x = ziel;
+      f.v = 0;
+      return;
+    }
+    const n = Math.max(1, Math.ceil(dt * 120)),
+      h = dt / n;
+    for (let i = 0; i < n; i++) {
+      f.v += ((ziel - f.x) * w0 * w0 - 1.3 * w0 * f.v) * h;
+      f.x += f.v * h;
+    }
+  }
+  // Setzt alle Wirbel: Welle + Kurve + Steigen. Aus der gewünschten Auslenkung folgt je Glied die Richtung, die Gelenke bekommen nur die Differenz zum Nachbarn.
+  schwimmHaltung(dt, p, f, kopfN = 0) {
+    const w = this.w,
+      A = this.ax,
+      S = this.sw,
+      s = this.schlag,
+      { n, X, aus, gier, nick, roll, bieg, steig, kipp, q } = A,
+      auf = !!S.auf,
+      K = this.kraft,
+      kw = TAU / S.lam,
+      T = kl(0.3 * Math.sqrt(this.art.laenge), 0.12, 1.1), // so lange braucht eine Kurve vom Kopf bis zum Schwanz
+      w0 = 2.4 / Math.sqrt(T),
+      F = A.f;
+    // Kurvenbahn: Drehung auf einer Körperlänge, begrenzt durch die Beweglichkeit
+    const bogen = (w.w * this.art.laenge) / (Math.abs(w.v) + 0.6 * this.art.geh);
+    this.feder(F.bieg, S.bieg * Math.tanh((bogen * 0.8) / S.bieg), w0, dt);
+    this.feder(F.steig, -w.steig * 0.8, w0 * 1.3, dt);
+    this.feder(F.kipp, kl(-w.w * S.roll, -0.55, 0.55), w0, dt);
+    for (let i = 0; i < n; i++) {
+      const r = 1 / (T * Math.max(1e-4, X[i + 1] - X[i]));
+      bieg[i] = this.erst ? F.bieg.x : nah(bieg[i], i ? bieg[i - 1] : F.bieg.x, r, dt);
+      steig[i] = this.erst ? F.steig.x : nah(steig[i], i ? steig[i - 1] : F.steig.x, r * 1.4, dt);
+      kipp[i] = this.erst ? F.kipp.x : nah(kipp[i], i ? kipp[i - 1] : F.kipp.x, r * 1.4, dt);
+    }
+    for (let i = 0; i <= n; i++) aus[i] = this.hub(X[i]) * K * Math.sin(f - kw * X[i]);
+    // Der Schwerpunkt pendelt nicht: gemeinsame Verschiebung aller Glieder herausrechnen
+    let mit = 0;
+    for (let i = 0; i < n; i++) mit += (A.m[i] * (aus[i] + aus[i + 1])) / 2;
+    const schau = S.blick || 0;
+    for (let i = 0; i < n; i++) {
+      const panzer = i > A.starr && i <= A.w,
+        o = panzer ? A.w : i,
+        x = panzer ? A.mitte : (X[i] + X[i + 1]) / 2,
+        bezug = A.starr > n || panzer ? A.mitte : i > A.w ? X[A.w + 1] : X[A.starr + 1],
+        t = Math.asin(kl((aus[i] - aus[i + 1]) / (X[i + 1] - X[i]), -0.95, 0.95)),
+        vorn = schau * (1 - weich(0, 0.42, x));
+      gier[i] = (auf ? 0 : t) + (bezug - x) * bieg[i] + w.by * vorn + p.sy * 0.4 * weich(A.mitte, 1, x);
+      nick[i] = (auf ? -t : 0) + steig[o] + w.bx * vorn * 0.7;
+      roll[i] = kipp[o];
+    }
+    if (kopfN) this.nicke(f, kopfN);
+    for (let i = 0; i < n; i++) q[i].setFromEuler(eu.set(nick[i], gier[i], roll[i], 'YXZ'));
+    for (let i = 0; i < n; i++) {
+      if (i === A.w) continue;
+      this.k[A.reihe[i]].lq.copy(q1.copy(q[i < A.w ? i + 1 : i - 1]).invert()).multiply(q[i]);
+    }
+    this.k[A.reihe[A.w]].lq.setFromEuler(eu.set(p.nick, p.gier, p.roll, 'YXZ')).multiply(q[A.w]);
+    const h = ((aus[A.w] + aus[A.w + 1]) / 2 - mit) * this.achsL;
+    if (auf) this.wz.y += h;
+    else this.wz.x += h;
+    // Weiche Flossen biegen sich gegen die Bewegung des Körpers, die Spitze zuletzt
+    for (const G of this.segel) {
+      const ph = f - kw * G.x,
+        st = this.hub(G.x) / this.hub(1),
+        nG = G.c.length,
+        kurve = (F.kipp.v * 0.25 + w.w * 0.12 * this.schlag.steh) * (G.hoch ? 1 : 0);
+      for (let i = 0; i < nG; i++) {
+        const b =
+          ((mix(0.35, 1, st) * Math.cos(ph - 0.45 * (i + 1)) * Math.min(1.1, K) + Math.sin(this.zeit * 1.3 - i * 0.7 + G.x * 9) * 0.12) *
+            G.weichheit *
+            2 *
+            (i + 1)) /
+            (nG * (nG + 1)) +
+          kurve / nG;
+        if (G.hoch) this.dreh(G.c[i], 0, b * 0.5, b * G.hoch);
+        else this.dreh(G.c[i], -b * 0.8, 0, -b * G.quer * 0.7);
+      }
+    }
+    s.kieme += dt * TAU * mix(0.35, 1.1, w.puste) * kl(1.2 / Math.sqrt(this.art.laenge), 0.5, 1.4);
+    if (S.kieme) p.maul = Math.max(p.maul, S.kieme * (1 + Math.sin(s.kieme)));
+  }
+  // Der Rumpf nickt im Takt der Flossen, der Hals gleicht aus, damit der Kopf ruhig bleibt, und schwingt weich nach
+  nicke(f, a) {
+    const A = this.ax,
+      hals = this.hals.length;
+    for (let i = 0; i < A.n; i++) {
+      const x = i > A.starr && i <= A.w ? A.mitte : (A.X[i] + A.X[i + 1]) / 2,
+        d = A.mitte - x; // > 0 vor der Mitte
+      const vorn = i <= hals ? weich(0, 1, (hals + 1 - i) / (hals + 1)) : 0;
+      A.nick[i] += a * mix(1, -0.55, vorn) * Math.sin(f - Math.abs(d) * 1.9 - (d < 0 ? 0.5 : 0));
+    }
   }
   fisch(dt, p) {
     const w = this.w,
       L = this.art.laenge,
-      f = this.schwimmBasis(dt, p, kl(0.9 / Math.sqrt(L), 0.28, 2.2)),
-      K = this.kraft,
-      lang = this.art.id === 'mosasaurus' || this.vb.anlegen ? 1.25 : 1,
+      f = this.schwimmBasis(dt, p, kl(this.sw.hz / Math.sqrt(L), 0.24, 2.2)),
+      s = this.schlag,
+      q = this.art.quaste,
       an = (this.vb.anlegen || 0) * weich(0.1, 0.5, kl(w.v / this.art.lauf)); // Beinchen legen sich beim Schwimmen an
-    this.dreh(0, -w.steig * 0.8 + p.nick, Math.sin(f) * 0.05 * K + p.gier, kl(-w.w * 0.45, -0.5, 0.5) + p.roll);
-    const fr = this.fr,
-      fs = this.fs,
-      fh = this.fhs;
-    this.rumpf.slice(1).forEach((r, i) => this.dreh(r, 0, (-Math.sin(f + 0.6 + i * fr * 0.5) * 0.05 * K + w.w * 0.07) * fr, 0));
-    this.hals.forEach((r, i) =>
-      this.dreh(r, Math.sin(f * 0.5 - i * fh) * 0.05 * fh, (w.w * 0.1 + Math.sin(f * 0.5 - i * fh) * 0.06) * fh, 0)
-    );
-    const n = this.schwanz.length;
-    let l = kl(w.w, -1.5, 1.5);
-    for (let i = 0; i < n; i++) {
-      this.schwanzLag[i] = nah(this.schwanzLag[i], l, (6 - i * fs * 0.6) / fs, dt);
-      l = this.schwanzLag[i];
-      this.dreh(
-        this.schwanz[i],
-        0,
-        (Math.sin(f - (i + 1) * fs * 0.75 * lang) * mix(0.07, 0.3, (i + 1) / n) * K + l * 0.1) * fs + (p.sy * 0.4) / n,
-        0
-      );
-    }
-    this.flosse(this.fv, (S, i) => [
-      Math.sin(f * 0.5 + (this.art.quaste ? (S * PI) / 2 : 0) - i * 0.6) * 0.16 * (i ? 0.6 : 1),
-      i ? 0 : S * an,
-      S * (Math.sin(f * 0.5 + (this.art.quaste ? (S * PI) / 2 : 0.4) - i * 0.6) * (this.art.quaste ? 0.4 : 0.13) - w.w * S * 0.12),
-    ]);
-    this.flosse(this.fh, (S, i) => [
-      Math.sin(f * 0.5 + (this.art.quaste ? (-S * PI) / 2 : 1) - i * 0.6) * 0.16,
-      i ? 0 : S * an * 0.6,
-      S * Math.sin(f * 0.5 + (this.art.quaste ? (-S * PI) / 2 : 1.2) - i * 0.6) * (this.art.quaste ? 0.35 : 0.12),
-    ]);
+    this.schwimmHaltung(dt, p, f);
+    // Paarige Flossen steuern: im Stand rudern sie sacht, in Fahrt tragen sie, in Kurve und Steigflug stellen sie sich an
+    const g = s.flosse,
+      stark = mix(1, 1.35, s.steh),
+      heb = kl(-w.steig - this.ax.steig[0], -0.5, 0.5) * 0.4;
+    for (let h = 0; h < 2; h++)
+      for (let si = 0; si < 2; si++) {
+        const c = (h ? this.fh : this.fv)[si],
+          S = si ? -1 : 1,
+          n = c.length,
+          je = 2 / Math.max(n, 1),
+          ph = g + (q ? (S * (h ? -1 : 1) * PI) / 2 : h ? 1.1 : 0.2);
+        for (let i = 0; i < n; i++) {
+          const y = ph - i * 0.62 * je,
+            fern = (i + 1) / n;
+          this.dreh(
+            c[i],
+            (Math.sin(y + 0.9) * 0.13 * stark + heb) * je * (i ? 0.7 : 1),
+            i ? S * Math.sin(y - 0.4) * 0.05 * je : S * an * (h ? 0.6 : 1),
+            (S * Math.sin(y) * (q ? 0.34 : h ? 0.12 : 0.13) * stark * mix(0.75, 1.2, fern) -
+              w.w * (h ? 0.05 : 0.12) -
+              this.ax.f.kipp.v * 0.1) *
+              je
+          );
+        }
+      }
     this.fk();
   }
   flosse(paar, fn) {
@@ -2089,60 +2325,74 @@ export class Bewegung {
   }
   wal(dt, p) {
     const w = this.w,
-      L = this.art.laenge,
-      f = this.schwimmBasis(dt, p, kl(0.85 / Math.sqrt(L), 0.2, 0.8)),
-      K = this.kraft;
-    this.dreh(0, -w.steig * 0.8 + p.nick + Math.sin(f) * 0.045 * K, p.gier, kl(-w.w * 0.5, -0.5, 0.5) + p.roll);
-    const fr = this.fr,
-      fs = this.fs;
-    this.rumpf.slice(1).forEach((r, i) => this.dreh(r, -Math.sin(f + 0.7 + i * fr * 0.4) * 0.045 * K * fr, w.w * 0.06 * fr, 0));
-    const n = this.schwanz.length;
-    for (let i = 0; i < n; i++) {
-      const l = (this.schwanzLag[i] = nah(this.schwanzLag[i], i ? this.schwanzLag[i - 1] : kl(w.w, -1.5, 1.5), 5 / fs, dt));
-      const u = (i + 1) / n;
-      this.dreh(
-        this.schwanz[i],
-        -Math.sin(f - (i + 1) * fs * 0.62) * (mix(0.06, 0.25, u) + 0.2 * weich(0.72, 1, u)) * K * fs,
-        l * 0.08 * fs + (p.sy * 0.3) / n,
-        0
-      );
+      f = this.schwimmBasis(dt, p, kl(this.sw.hz / Math.sqrt(this.art.laenge), 0.18, 0.8));
+    this.schwimmHaltung(dt, p, f);
+    // Brustflossen steuern und tragen, sie federn dem Auf und Ab des Körpers nach
+    const heb = kl(-w.steig - this.ax.steig[0], -0.5, 0.5) * 0.5,
+      ruhe = this.schlag.steh;
+    for (let si = 0; si < 2; si++) {
+      const c = this.fv[si],
+        S = si ? -1 : 1,
+        n = c.length;
+      for (let i = 0; i < n; i++) {
+        const y = f - 1.2 - i * 0.4,
+          l = this.zeit * 1.1 - i * 0.5 + si * 0.6;
+        this.dreh(
+          c[i],
+          (Math.sin(l) * 0.1 * mix(0.6, 1.3, ruhe) + heb) / n,
+          i ? 0 : -S * 0.12 * this.kraft,
+          (S * (Math.sin(y) * 0.22 * this.kraft + Math.sin(l + 0.8) * 0.16 * mix(0.5, 1.4, ruhe)) * mix(0.7, 1.4, i / n) - w.w * 0.18) / n
+        );
+      }
     }
-    this.flosse(this.fv, (S, i) => [Math.sin(f * 0.5 - i * 0.5) * 0.1, 0, S * Math.sin(f * 0.5 - i * 0.6) * 0.16 - w.w * 0.1]);
     this.fk();
   }
   paddel(dt, p) {
     // vier Flossen "fliegen" wie bei Meeresschildkröten, hinten versetzt
     const w = this.w,
-      f = this.schwimmBasis(dt, p, kl(0.7 / Math.sqrt(this.art.laenge), 0.25, 0.7)),
-      K = this.kraft;
-    this.wz.y += Math.sin(f) * 0.012 * this.art.laenge * K;
-    this.dreh(0, -w.steig * 0.8 + p.nick - Math.cos(f) * 0.03 * K, p.gier, kl(-w.w * 0.5, -0.5, 0.5) + p.roll);
-    // Sumpfschildkröten rudern über Kreuz: linkes Vorderbein mit rechtem Hinterbein, kräftig nach hinten, angewinkelt nach vorn
-    const rudern = vz => (S, i) => {
-      const g = f * 1.6 + vz + (S > 0 ? 0 : PI),
-        zug = Math.sin(g + 0.35 * Math.sin(g)),
-        hol = Math.max(0, Math.cos(g));
-      return [
-        i === 0 ? 0.35 * hol * K : 0,
-        S * (i === 0 ? 0.55 * zug : i === 1 ? -0.45 * hol : 0.3 * zug) * K - (i ? 0 : w.w * 0.15),
-        S * (i === 0 ? 0.12 * hol : 0) * K,
-      ];
-    };
-    const schlag = vz => (S, i) => [
-      (i === 0 ? Math.cos(f - vz) * 0.38 : 0.08 * Math.cos(f - vz - 0.5)) * K,
-      S * -0.12 * Math.sin(f - vz) * K * (i ? 0 : 1),
-      S * Math.sin(f - vz - i * 0.55) * [0.42, 0.22, 0.16, 0.1][i] * K - w.w * 0.08,
-    ];
-    const rudert = this.art.rudert;
-    this.flosse(this.fv, rudert ? rudern(0) : schlag(0));
-    this.flosse(this.fh, rudert ? rudern(PI) : schlag(1.9));
-    const n = this.schwanz.length,
-      wl = this.art.id === 'pistosaurus' ? 0.16 : 0.05;
-    for (let i = 0; i < n; i++) {
-      const l = (this.schwanzLag[i] = nah(this.schwanzLag[i], i ? this.schwanzLag[i - 1] : kl(w.w, -1.5, 1.5), 4 / this.fs, dt));
-      this.dreh(this.schwanz[i], 0, (Math.sin(f - i * this.fs * 0.7) * wl * K + l * 0.1) * this.fs, 0);
-    }
-    this.rumpf.slice(1).forEach((r, i) => this.dreh(r, Math.sin(f - 1 - i * this.fr * 0.5) * 0.02 * K * this.fr, w.w * 0.06 * this.fr, 0));
+      L = this.art.laenge,
+      f = this.schwimmBasis(dt, p, kl(this.sw.hz / Math.sqrt(L), 0.25, 0.7)),
+      K = this.kraft,
+      ruhe = this.schlag.steh,
+      rudert = this.art.rudert;
+    // Beim Abschlag hebt sich der Rumpf, beim Aufholen sinkt er
+    this.wz.y -= (Math.sin(f) + 0.6 * Math.sin(f - 1.9)) * (rudert ? 0.006 : 0.009) * L * K;
+    this.schwimmHaltung(dt, p, f, (rudert ? 0.025 : 0.05) * K);
+    const heb = kl(-w.steig - this.ax.steig[0], -0.5, 0.5) * 0.5;
+    for (let h = 0; h < 2; h++)
+      for (let si = 0; si < 2; si++) {
+        const c = (h ? this.fh : this.fv)[si],
+          S = si ? -1 : 1,
+          n = c.length;
+        for (let i = 0; i < n; i++) {
+          const ix = c[i],
+            l = this.zeit * 1.1 - i * 0.5 + si * 0.7 + h * 1.6; // kleine Korrekturen beim Schweben
+          if (rudert) {
+            // Sumpfschildkröten rudern über Kreuz: linkes Vorderbein mit rechtem Hinterbein, kräftig nach hinten, angewinkelt nach vorn
+            const g = f * 1.6 + (h ? PI : 0) + (S > 0 ? 0 : PI) - i * 0.35,
+              zug = Math.sin(g + 0.35 * Math.sin(g)),
+              c0 = Math.cos(g),
+              hol = 0.5 * (c0 + Math.sqrt(c0 * c0 + 0.06)); // weich statt mit Knick
+            this.dreh(
+              ix,
+              (i ? 0.05 : 0.35) * hol * K + Math.sin(l) * 0.05,
+              S * (i === 0 ? (h ? 0.45 : 0.55) * zug : i === 1 ? -0.42 * hol : 0.26 * zug) * K - (i ? 0 : w.w * 0.12),
+              S * ((i === 0 ? 0.12 * hol : 0.04 * zug) * K + Math.sin(l + 1) * 0.05 * ruhe)
+            );
+          } else {
+            const g = f - (h ? 1.9 : 0) - i * 0.5,
+              teil = i === 0 ? 0.36 : i === 1 ? 0.2 : i === 2 ? 0.16 : 0.13,
+              trag = i < 2 ? this.haengt[h] * mix(0.55, 1, kl(K)) * 0.5 : 0, // hängende Flossen werden zum Schlagen angehoben
+              dreh = i ? 0.09 : 0.32;
+            this.dreh(
+              ix,
+              Math.cos(g) * dreh * K + (heb + Math.sin(l) * 0.05 * (0.4 + ruhe)) / n,
+              i ? 0 : S * -0.14 * Math.sin(g) * K,
+              S * (trag + Math.sin(g) * teil * (h ? 0.85 : 1) * K + (Math.sin(l + 0.8) * 0.16 * (0.3 + ruhe)) / n) - (w.w * 0.2) / n
+            );
+          }
+        }
+      }
     this.fk();
   }
   ammonit(dt, p) {
@@ -2151,24 +2401,37 @@ export class Bewegung {
       m = kl(w.v / this.art.lauf);
     this.sp = (this.sp || 0) + dt * mix(0.45, 1.5, m);
     const u = this.sp % 1,
-      st = Math.exp(-u * 4.5);
+      st = weich(0, 0.14, u) * Math.exp(-Math.max(0, u - 0.14) * 4.5) * (1 - weich(0.9, 1, u));
     this.puls = st;
+    // Das Gehäuse pendelt unter seinem Auftrieb weich nach
+    const F = (this.pendel ||= { nick: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, auf: { x: 0.5, v: 0 } });
+    this.feder(F.nick, -st * 0.2 + w.steig * 0.3, 5, dt);
+    this.feder(F.roll, kl(w.w * 0.3, -0.35, 0.35), 3.5, dt);
+    this.feder(F.auf, 1 - st * 1.15 - 0.35 * m, 7, dt);
     this.wz.y += Math.sin(this.zeit * 1.1) * this.art.laenge * 0.03 + p.hoch;
-    this.dreh(
-      0,
-      -st * 0.13 + Math.sin(this.zeit * 0.8) * 0.05 + p.nick + w.steig * 0.3,
-      p.gier,
-      kl(w.w * 0.3, -0.3, 0.3) + p.roll + Math.sin(this.zeit * 0.6) * 0.03
-    );
-    const ft = this.ft;
-    this.ruessel.forEach((r, i) =>
-      this.dreh(
-        r,
-        Math.sin(this.zeit * 2.1 - i * ft * 0.9) * 0.16 * (1 - st * 0.6) * ft,
-        (Math.sin(this.zeit * 1.7 - i * ft * 0.8) * 0.2 * (1 - st * 0.6) - w.w * 0.1) * ft,
-        0
-      )
-    );
+    this.dreh(0, F.nick.x + Math.sin(this.zeit * 0.8) * 0.05 + p.nick, p.gier, F.roll.x + p.roll + Math.sin(this.zeit * 0.6) * 0.03);
+    // Jeder Fangarm fächert nach außen, schlängelt im eigenen Takt und wird beim Rückstoß gestreckt zusammengezogen
+    const mitte = this.k[this.kopf].r,
+      wach = 1 - 0.65 * st;
+    for (let a = 0; a < this.fangarme.length; a++) {
+      const c = this.fangarme[a],
+        n = c.length,
+        r = this.k[c[0]].r,
+        x = r.x / (0.08 * this.art.laenge),
+        y = (r.y - mitte.y) / (0.08 * this.art.laenge),
+        eigen = a * 2.4;
+      for (let i = 0; i < n; i++) {
+        const fern = mix(0.6, 1.3, i / n),
+          ph = this.zeit * 1.7 - i * 0.75 + eigen,
+          auf = (F.auf.x * 0.3 - 0.1) * (i < 2 ? 1 : 0.35);
+        this.dreh(
+          c[i],
+          ((-y * auf + Math.sin(ph) * 0.3 * wach * fern + F.nick.v * -0.12 * fern - w.reich * 0.12 * (i > 1 ? 1 : -1)) * 3) / (n + 1) / 2,
+          ((x * auf + Math.sin(ph * 0.83 + 1.3) * 0.3 * wach * fern - F.roll.v * 0.12 * fern - w.w * 0.18) * 3) / (n + 1) / 2,
+          0
+        );
+      }
+    }
     this.fk();
   }
   assel(dt, p) {
@@ -2193,26 +2456,30 @@ export class Bewegung {
     this.fk();
   }
   lappen(dt, p) {
+    // Eine Welle läuft durch die Reihe der Lappen nach vorn, der Körper wogt leise mit
     const w = this.w,
-      f = this.schwimmBasis(dt, p, 1.3),
+      f = this.schwimmBasis(dt, p, this.sw.hz),
       K = this.kraft;
-    this.wz.y += Math.sin(f * 0.5) * this.art.laenge * 0.02;
-    this.dreh(0, -w.steig * 0.8 + p.nick + Math.sin(f) * 0.05 * K, p.gier, kl(-w.w * 0.4, -0.4, 0.4) + p.roll);
-    const fr = this.fr,
-      fs = this.fs,
-      ft = this.ft;
-    this.rumpf.slice(1).forEach((r, i) => this.dreh(r, -Math.sin(f + i * fr) * 0.06 * K * fr, w.w * 0.08 * fr, 0));
-    this.schwanz.forEach((r, i) => this.dreh(r, -Math.sin(f - (i + 1) * fs * 0.9) * 0.13 * K * fs, w.w * 0.06 * fs, 0));
-    this.ruessel.forEach((r, i) =>
+    this.wz.y += Math.sin(f * 0.5) * this.art.laenge * 0.012;
+    this.schwimmHaltung(dt, p, f);
+    const ft = this.ft;
+    for (let i = 0; i < this.ruessel.length; i++)
       this.dreh(
-        r,
-        (Math.sin(this.zeit * 1.6 - i * ft * 0.7) * 0.13 + this.w.reich * 0.22) * ft,
-        (Math.sin(this.zeit * 1.2 - i * ft * 0.6) * 0.16 + w.w * 0.08) * ft,
+        this.ruessel[i],
+        (Math.sin(this.zeit * 1.6 - i * ft * 0.7) * 0.13 + w.reich * 0.22 - this.ax.f.steig.v * 0.06) * ft,
+        (Math.sin(this.zeit * 1.2 - i * ft * 0.6) * 0.16 + this.ax.f.bieg.x * 0.12 - this.ax.f.bieg.v * 0.05) * ft,
         0
-      )
-    );
-    this.flosse(this.fv, (S, i) => [0, 0, S * Math.sin(f - i * 0.5) * 0.32 * K]);
-    this.flosse(this.fh, (S, i) => [0, 0, S * Math.sin(f - 2 - i * 0.5) * 0.32 * K]);
+      );
+    for (let si = 0; si < 2; si++) {
+      const c = this.lappenK[si],
+        S = si ? -1 : 1,
+        n = c.length;
+      for (let i = 0; i < n; i++) {
+        const g = f + (i / n) * TAU * 1.15 + (si ? 0.25 : 0),
+          a = 0.2 + 0.32 * K;
+        this.dreh(c[i], Math.cos(g) * 0.22 * a, S * Math.cos(g) * 0.16 * a, S * (Math.sin(g) * a - 0.05) - w.w * 0.03);
+      }
+    }
     this.fk();
   }
   kopfUndMaul(dt, p, z) {
@@ -2229,13 +2496,16 @@ export class Bewegung {
     }
     w.by = nah(w.by, by, 3, dt);
     w.bx = nah(w.bx, bx, 3, dt);
+    // In die Kurve biegt sich der ganze Körper (schwimmHaltung), der Hals schaut nur; kurze Hälse knicken nicht ab, da hilft der Rumpf mit
     const n = this.hals.length,
-      st = this.typ === 'fisch' || this.typ === 'wal' ? 0.35 : 0.9;
+      st = this.typ === 'fisch' || this.typ === 'wal' ? 0.35 : 0.9,
+      hv = n < 3 ? 0.35 : 1,
+      ruhe = n < 3 ? 0.4 : 1;
     this.hals.forEach((h, i) =>
       this.dreh(
         h,
-        (w.bx * 0.7 + p.halsN) / n + Math.sin(this.zeit * 0.9 - i * this.fhs * 0.6) * 0.03 * this.fhs,
-        (w.by * 0.8 + w.w * 0.5 + p.halsG) / n + Math.sin(this.zeit * 0.7 - i * this.fhs * 0.5) * 0.045 * this.fhs,
+        (w.bx * 0.7 * hv + p.halsN * mix(hv, 1, 0.5)) / n + Math.sin(this.zeit * 0.9 - i * this.fhs * 0.6) * 0.03 * ruhe * this.fhs,
+        (w.by * 0.8 * hv + p.halsG) / n + Math.sin(this.zeit * 0.7 - i * this.fhs * 0.5) * 0.045 * ruhe * this.fhs,
         0
       )
     );

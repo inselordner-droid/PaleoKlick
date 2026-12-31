@@ -315,7 +315,9 @@ gl_FragColor=vec4(${linear ? 'pow(c,vec3(2.2))' : 'c'},1.);}`,
           `#include <common>
 varying vec3 vW,vNo;varying vec2 vE;uniform vec3 uG1,uG2,uEr,uFe,uFe2,uWa,uGr;uniform float uK,uZ;uniform vec4 uM;uniform sampler2D uFelsT,uFelsN,uErdT;${RAUBILD}
 const vec3 LH=vec3(.3,.6,.1);float korn(sampler2D t,vec2 u){return dot(texture2D(t,u).rgb,LH)/max(dot(textureLod(t,u,12.).rgb,LH),.02);}
-float gFels,gNass;`
+float gFels,gNass;
+vec2 h2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
+float risse(vec2 x){vec2 n=floor(x),f=fract(x),mr=vec2(0.);float md=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+h2(n+g)-f;float d=dot(r,r);if(d<md){md=d;mr=r;}}md=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+h2(n+g)-f;if(dot(mr-r,mr-r)>1e-5)md=min(md,dot(.5*(mr+r),normalize(r-mr)));}return md;}`
         )
         .replace(
           '#include <map_fragment>',
@@ -329,6 +331,11 @@ vec3 gr=mix(uG1,uG2,clamp(n1*.5+n2*.45+n3*.25-.08,0.,1.))*(.34+.62*kg)*(.66+.5*n
 vec3 er=uEr*(.36+.58*ke)*(.72+.36*n2+.16*n4);
 float kahl=smoothstep(.5,.72,n2*.55+n3*.27+n1*.3-(${W.rasen > 0.8 ? '.06' : W.rasen > 0.3 ? '.0' : '-.1'}));
 ${B.spuren ? 'kahl=max(kahl,.88);er*=.93+.14*smoothstep(-.4,.6,sin(p.x*.9/S*7.+p.y*2.6/S*7.+n2*7.+n3*2.));' : ''}
+${B.risse ? `kahl=max(kahl,smoothstep(.72,.5,n2*.5+n3*.3+n1*.25)*${B.risse.toFixed(2)});
+// Trockenrisse: Netz aus Schollen, große und kleine
+vec2 rq=p/S*3.1+vec2(n3,n2)*.35+vec2(n4,k1*.12)*.09;float rf=1.-smoothstep(S*3.,S*13.,wd);float r1=risse(rq),r2=risse(rq*2.7+4.);float rk=max(1.-smoothstep(.0,.014+.03*n4+fwidth(rq.x)*.7,r1),(1.-smoothstep(.0,.03+fwidth(rq.x)*1.9,r2))*.5*n3)*rf*smoothstep(.75,.45,n1*.6+n3*.4);
+er*=1.+.13*smoothstep(.05,.2,r1)*rf;er*=1.-.72*rk;` : ''}
+${B.duenen ? 'float du=smoothstep(.45,.62,n1);er*=1.+du*(.16*sin(p.x*1.1/S*16.+p.y*3.4/S*16.+n2*6.+n3*3.)*(1.-fern));' : ''}
 vec3 c=mix(gr,er,kahl*${B.schnee ? '.25' : '.9'});
 ${W.moos ? 'c=mix(c,gr*.72,smoothstep(.45,.7,n3*.5+n4*.5));' : ''}
 ${W.weg ? `float wg=abs(p.x-uM.x*(.75+.28*sin(p.y/uM.x*1.4)))/(uM.x*.11);c=mix(c,vec3(${farbe(W.weg).toArray().map(x => x.toFixed(3))})*(.5+.5*ke),(1.-smoothstep(.6,1.3,wg+n3*.5))*.9);` : ''}
@@ -348,6 +355,7 @@ float tu=vW.y+uM.z;float uf=(1.-smoothstep(uM.z*.35,uM.z*.95,tu+(n3-.5)*uM.z*.55
 vec3 ki=mix(er*1.05,mix(uFe,uEr,.6)*(.35+.6*fg),smoothstep(.35,.7,n4*.6+n3*.4));c=mix(c,ki,uf*.92);
 gNass=uf*(1.-smoothstep(.0,uM.z*.42,tu+(n4-.5)*uM.z*.2));c*=1.-.5*gNass;
 if(tu<0.){c=mix(c,uGr*(.45+.55*fg),smoothstep(0.,-uM.z*1.5,tu)*.6);vec2 q=p/S*7.;float ca=abs(sin(q.x*1.3+rau(q*.7+uZ*.35)*5.+uZ*.5))*abs(sin(q.y*1.2+rau(q.yx*.7-uZ*.3)*5.-uZ*.4));c*=1.+.28*pow(1.-ca,7.)*smoothstep(0.,-uM.z,tu);}
+${B.frost ? 'c=mix(c,vec3(.62,.67,.74)*(.55+.45*kg),clamp(smoothstep(.45,.75,n3*.45+n4*.35+n2*.25)*.36*no.y*(1.-fern*.5),0.,.5));' : ''}
 ${B.schnee ? 'c*=.5*(.8+.2*kg)*(.86+.2*n3+.08*n1);' : ''}
 diffuseColor.rgb=c;`
         )
@@ -581,7 +589,7 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
       hatHolz = !W.kalt && !W.staub;
     for (let i = 0; i < nf + 34 * W.fels; i++) {
       const innen = i < nf,
-        holz = hatHolz && (innen ? i === 1 : i % 8 === 0),
+        holz = hatHolz && (innen ? i === 1 || (W.holz && i === 2) : i % (W.holz ? 3 : 8) === 0),
         id = holz ? 'stamm' : 'fels' + (1 + ((rnd() * 3) | 0)),
         p = mod[id],
         gr = innen ? Math.min(3.4, R * (0.09 + rnd() * 0.13)) : Math.min(W.moos ? 7 : 5.5, (0.5 + rnd() * rnd() * 5.5) * (R < 4 ? 0.5 : 1)),
@@ -717,7 +725,7 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
       setz(id, Math.sin(w) * r, Math.cos(w) * r, ((0.02 + rnd() * rnd() * 0.16) * (R < 4 ? 0.4 : R > 20 ? 1.7 : 1)) / mod[id].b, 0, 1.5);
     }
     if (hatHolz)
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 9 * (1 + (W.holz || 0) * 2.5); i++) {
         const r = R * (0.4 + rnd() * 0.9),
           w = rnd() * 6.28,
           x = Math.sin(w) * r,
