@@ -31,7 +31,12 @@ export function schalte(id) {
   if (!A.ids.length) A.ort = null;
   sage();
 }
-export const starte = () => A.ids.length && zeigeBuehne(A.ids.slice(), TIER[A.ids[0]].era, A.ort);
+export function starte() {
+  if (!A.ids.length) return;
+  const { ids, ort } = A;
+  zeigeBuehne(ids.slice(), TIER[ids[0]].era, ort);
+  setze([]); // Zurück aus der Welt fängt die nächste Auswahl leer an
+}
 
 // ---------- Gespeicherte Welten ----------
 const lies = () => {
