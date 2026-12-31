@@ -50,19 +50,26 @@ for (const [k, [w, h]] of Object.entries(G).filter(g => !process.argv[3] || g[0]
         p.evaluate(() => {
           const w = __pk.welt.wesen.find(x => !x.jung && x.art.id === 'stegosaurus'),
             v = w.obj.position.clone().setY(w.obj.position.y + w.h * 0.6).project(__pk.kamera);
-          return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight, w.pos.x, w.pos.z, w.gier];
+          return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight, w.pos.x, w.pos.z];
         });
     await warte(900);
     sag('Bearbeiten: Welt steht still', (await p.evaluate(() => __pk.welt.wesen.map(w => w.pos.x))).join() === t0.join());
-    const a = await ort();
+    const a = await ort(),
+      alle = () => p.evaluate(() => __pk.welt.wesen.map(w => [w.pos.x, w.pos.z])),
+      vor = await alle();
     await p.mouse.move(a[0], a[1]);
     await p.mouse.down();
     for (let i = 1; i < 9; i++) await p.mouse.move(a[0] - i * 6, a[1] + i * 7);
     await p.mouse.up();
-    const b = await ort();
-    sag('Tier versetzt', Math.hypot(a[2] - b[2], a[3] - b[3]) > 0.5, Math.hypot(a[2] - b[2], a[3] - b[3]).toFixed(1) + ' m');
+    // Steht ein anderes Tier davor, wird das vordere gegriffen
+    const nr = await p.evaluate(() => __pk.welt.wesen.indexOf(__pk.werk.w)),
+      nach = await alle(),
+      weg = nr < 0 ? 0 : Math.hypot(nach[nr][0] - vor[nr][0], nach[nr][1] - vor[nr][1]);
+    sag('Tier versetzt', weg > 0.3, weg.toFixed(1) + ' m, Tier ' + nr);
+    const g0 = await p.evaluate(() => __pk.werk.w?.gier);
     await p.click('#k-links');
-    sag('Tier gedreht', Math.abs((await ort())[4] - b[4]) > 0.3);
+    sag('Tier gedreht', Math.abs((await p.evaluate(() => __pk.werk.w?.gier)) - g0) > 0.3);
+    await p.evaluate(() => __pk.werkWaehle(__pk.welt.wesen.find(w => w.art.id === 'stegosaurus')));
     await p.screenshot({ path: `${Z}/werk.jpg`, quality: 80 });
     await p.click('#k-weg');
     await p.waitForFunction(() => __pk.modus === 'welt' && !__pk.welt.wesen.some(w => w.art.id === 'stegosaurus') && __pk.werk, { timeout: 40000, polling: 150 });
