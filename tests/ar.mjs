@@ -79,13 +79,53 @@ const g = await st();
 sag('zwei Finger machen groß', g.s > n.s * 1.4, (g.s / n.s).toFixed(2) + '-fach');
 sag('zwei Finger drehen', Math.abs(g.r - n.r) > 0.5, (((g.r - n.r) * 180) / Math.PI).toFixed(0) + '°');
 await p.screenshot({ path: `${out}/${art}_2steht.png` });
-await p.click('.stufen [data-s]');
-sag('echte Größe', (await st()).s === 1);
+// Schieben muss auch gehen, wenn der Finger über dem Horizont liegt
+const h0 = await st();
+await tipp('touchStart', [[300, 120]]);
+for (let i = 1; i <= 8; i++) await tipp('touchMove', [[300 + i * 25, 120]]);
+await tipp('touchEnd', []);
+const h1 = await st();
+sag('schiebt über dem Horizont', Math.hypot(h1.x - h0.x, h1.z - h0.z) > 0.1 && Math.hypot(h1.x, h1.z) < 1e3, Math.hypot(h1.x - h0.x, h1.z - h0.z).toFixed(2) + ' m');
+// Regler: von winzig bis riesig
+const regler = v => p.$eval('#b-regler', (e, v) => ((e.value = v), e.dispatchEvent(new Event('input'))), v),
+  meter = () => p.evaluate(() => [(__pk.arLaenge * __pk.wurzel.scale.x) / __pk.echt, document.querySelector('.groesse output').textContent]);
+await regler(0);
+const mini = await meter();
+await regler(1000);
+const maxi = await meter();
+sag('Regler von winzig bis riesig', mini[0] < 0.03 && maxi[0] > 300, JSON.stringify([mini, maxi]));
+await regler(500);
+const eigen = await st();
+await p.click('#b-echt');
+const e1 = await p.evaluate(() => ({ s: __pk.wurzel.scale.x, echt: __pk.echt, m: __pk.arLaenge, breit: 2 / Math.min(...[0, 5].map(i => __pk.kamera.projectionMatrix.elements[i])), d: __pk.arAbstand() }));
+sag('Originalgröße steht nah genug', e1.d < e1.m, e1.d.toFixed(1) + ' m entfernt');
+sag('Originalgröße: Kamera zeigt 2 m in 1 m Abstand', Math.abs(e1.s - e1.echt) < 1e-6 && (art !== 'kamera' || Math.abs(e1.breit - 2) < 0.02), JSON.stringify(e1));
 await warte(500);
 await p.screenshot({ path: `${out}/${art}_3echt.png` });
+await p.click('#b-echt');
+sag('noch einmal: eigene Größe zurück', Math.abs((await st()).s / eigen.s - 1) < 1e-3);
+// Steuerkreuz
+const wo = () => p.evaluate(() => [__pk.held.pos.x, __pk.held.pos.z]);
+const k = await p.$eval('.kreuz', e => (r => [r.x + r.width / 2, r.y + r.height / 2])(e.getBoundingClientRect())),
+  w0 = await wo();
+await tipp('touchStart', [k]);
+await tipp('touchMove', [[k[0] + 45, k[1]]]);
+await warte(2500);
+const w1 = await wo();
+await tipp('touchEnd', []);
+sag('Steuerkreuz lenkt', Math.hypot(w1[0] - w0[0], w1[1] - w0[1]) > 0.15, Math.hypot(w1[0] - w0[0], w1[1] - w0[1]).toFixed(2));
+// Video
+await p.click('#b-video');
+await warte(2500);
+await p.click('#b-video');
+sag('Video fertig', await p.waitForFunction(() => /Video ist fertig/.test(document.querySelector('#toast').textContent), { timeout: 5000 }).then(() => true, () => false), await p.$eval('#toast', e => e.textContent));
 await p.click('#b-hier');
 await warte(300);
 sag('neu hinstellen', (await st()).ph === 'zielen');
+await tipp('touchStart', [[590, 520]]);
+for (let i = 1; i <= 6; i++) await tipp('touchMove', [[590 + i * 15, 520]]);
+await tipp('touchEnd', []);
+sag('Ziehen beim Zielen stellt es hin', (await st()).ph === 'steht');
 await p.click('#b-ar');
 await warte(1500);
 const z = await st();

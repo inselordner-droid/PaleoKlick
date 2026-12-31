@@ -599,6 +599,7 @@ export class Bewegung {
     }
     this.zuWelt(k[this.kopfTip ?? this.kopf].mp, this.maulPos);
     this.zuWelt(k[this.kopf].mp, this.kopfPos);
+    if (this.ruessel.length) this.zuWelt(k[this.ruessel.at(-1)].mp, (this.ruesselPos ||= new V3()));
     if (this.mimik) {
       this.mimik.u.uBoden.value = w.lieg > 0.2 ? this.wurzel.matrixWorld.elements[13] : -1e6;
       const an = this.aktion?.name;
@@ -1004,7 +1005,10 @@ export class Bewegung {
       }
     }
     if (n && fl < 0.5) this.aufDenBoden(dt, this.schwanz);
-    if (this.ruessel.length) this.aufDenBoden(dt, this.ruessel, 1);
+    if (this.ruessel.length) {
+      this.aufDenBoden(dt, this.ruessel, 1, z.vorBoden || 0);
+      this.ruesselFrei(dt, z.vorBoden || 0);
+    } else if (this.beine.length && fl < 0.5 && T !== 'mensch') this.kopfFrei(dt, z.vorBoden || 0);
     if (T === 'flug' && this.hatStand && fl < 0.3) {
       this.aufSohlen(1 - weich(0, 0.3, fl));
       if (this.clipA > 0.1) this.clipFuss(dt, this.clipA * (1 - weich(0, 0.3, fl)));
@@ -1031,15 +1035,56 @@ export class Bewegung {
     this.muskeln();
     this.kieferHaltung(p);
   }
-  aufDenBoden(dt, S, vorn) {
+  // Kopf, Schnabel und Hörner bleiben über dem Boden, auch wenn das Gelände vorn ansteigt: Der Hals hebt sich so weit wie nötig
+  kopfFrei(dt, boden) {
+    const K = this.k[this.kopf],
+      H = this.hals.length ? this.hals : [this.kopf],
+      A = this.k[H[0]];
+    let u = 1e9;
+    if (K.mp.y - boden < this.L * 0.3)
+      for (const { p } of (K.haut ??= sohlenPunkte(this.wurzel, [K.n, this.k[this.kiefer]?.n].filter(Boolean), K.r, 180))) u = Math.min(u, a3.copy(p).applyQuaternion(K.mq).y * K.b.scale.y + K.mp.y - boden); // Junge haben größere Köpfe
+    // lange Hälse hängen auch in der Mitte nicht durch den Boden
+    for (let i = 2; i < H.length; i++) u = Math.min(u, this.k[H[i]].mp.y - boden - this.L * 0.014);
+    const weit = Math.max(this.L * 0.08, Math.hypot(K.mp.y - A.mp.y, K.mp.z - A.mp.z) + this.L * 0.04),
+      h = (this.kopfHeb = this.erst ? 0 : kl((this.kopfHeb || 0) + (this.L * 0.003 - u) / weit * (1 - Math.exp(-14 * dt)), 0, 0.8));
+    if (h < 1e-4) return;
+    for (const i of H) {
+      const j = this.k[i];
+      q1.setFromAxisAngle(a1.set(-1, 0, 0), h / H.length);
+      q2.multiplyQuaternions(q1, j.mq);
+      j.lq.copy(q3.copy(this.k[j.p].mq).invert().multiply(q2));
+      this.fk(i);
+    }
+  }
+  // Ein hängender Rüssel rollt sich nach vorn ein, bis seine Spitze frei ist
+  ruesselFrei(dt, boden) {
+    const R = this.ruessel,
+      n = R.length,
+      K = this.k[this.kopf];
+    let u = 1e9;
+    for (const i of R.slice(-3)) {
+      const j = this.k[i];
+      for (const { p } of (j.haut ??= sohlenPunkte(this.wurzel, [j.n], j.r, 180))) u = Math.min(u, (a3.copy(p).applyQuaternion(j.mq).y + j.mp.y - K.mp.y) * K.b.scale.y + K.mp.y - boden);
+    }
+    const h = (this.ruesselHeb = this.erst ? 0 : kl((this.ruesselHeb || 0) + kl((this.L * 0.012 - u) / (this.L * 0.25), -0.05, 0.3) * (1 - Math.exp(-16 * dt)) * 4, 0, 1.8));
+    if (h < 1e-4) return;
+    R.forEach((i, m) => {
+      const j = this.k[i];
+      q1.setFromAxisAngle(a1.set(-1, 0, 0), (h * 2 * (m + 1)) / (n * n));
+      q2.multiplyQuaternions(q1, j.mq);
+      j.lq.copy(q3.copy(this.k[j.p].mq).invert().multiply(q2));
+      this.fk(i);
+    });
+  }
+  aufDenBoden(dt, S, vorn, boden = 0) {
     // Schwanz und Rüssel liegen auf dem Boden auf, statt hindurchzugehen
     const n = S.length,
-      nr = this.L * 0.012;
+      nr = this.L * (vorn ? 0.034 : 0.012) + boden;
     for (let i = 0; i < n; i++) {
       const j = this.k[S[i]],
         e = i + 1 < n ? this.k[S[i + 1]] : this.k[j.kinder.at(-1)];
       if (!e) continue;
-      let h = Math.min(e.mp.y, j.mp.y) > 0.35 * this.H ? 0 : kl((nr * (1 + 2 * (1 - i / n)) - e.mp.y) / e.t.length(), 0, 0.9);
+      let h = Math.min(e.mp.y, j.mp.y) > 0.35 * this.H + boden ? 0 : kl((boden + (nr - boden) * (1 + (vorn ? 0.6 : 2) * (1 - i / n)) - e.mp.y) / e.t.length(), 0, 0.9);
       // Auch die Haut und lange Schwanzfedern bleiben über dem Boden
       if (!vorn && j.mp.y < 0.6 * this.H)
         for (const { p } of (j.haut ??= sohlenPunkte(this.wurzel, [j.n], j.r, 180))) {

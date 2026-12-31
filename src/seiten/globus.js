@@ -5,6 +5,11 @@ import { $, $$, app, S, Z, ZEIT, SCHICHT, weltbild, inZeit, zahl, kopf, tonKnopf
 import { geh } from './wege.js';
 import { zeigeTier } from './tier.js';
 import { zeigeWahl } from './wahl.js';
+import { waehleOrt } from './orte.js';
+import { ORTSNAME } from '../daten/wetter.js';
+import { TIER } from '../daten/tiere.js';
+import { MERKMALE } from '../daten/merkmale.js';
+import { A, MAX, nass, setzeOrt, schalte, starte, speichere, zeigeWelten, beiAuswahl, karte, zeichneKarten } from './auswahl.js';
 
 const Kugel = window.KontinentGlobus;
 export let globus;
@@ -23,42 +28,73 @@ export function baueGlobus() {
     `<main class="seite" id="p-globus">
       <div class="welt" id="weltbild"></div>
       <header class="oben">
-        <h1 class="marke"><button id="heim" aria-label="PaleoKlick, zum Startbildschirm"><i></i>PaleoKlick</button></h1>
+        <h1 class="marke"><button id="heim" aria-label="PaleoKlick, zum Startbildschirm"><i></i><b>PaleoKlick<small>Entdecke die Urzeit</small></b></button></h1>
         <span class="luecke"></span>
-        <button class="btn hell" id="zuwahl" aria-label="Tiere zusammenbringen">
-          ${kopf('tyrannosaurus', 36)}${kopf('triceratops', 36)}<span>Treffen</span>
-        </button>
         ${tonKnopf()}
         <button class="rund quellen" aria-label="Quellen und Dank" title="Quellen">${I.buch}</button>
       </header>
-      <nav class="kern" aria-label="Erdzeitalter">
-        <span class="kernkopf">Zeit-Bohrkern</span>
-        <ol>${ZEIT.slice().reverse().map(schichtKnopf).join('')}</ol>
-        <span class="kernkopf">Tief und uralt</span>
-        <div class="lupe" aria-hidden="true" hidden><b></b><small></small></div>
-      </nav>
       <section class="kugel">
         <canvas id="globus" aria-label="Weltkugel zum Drehen"></canvas>
         <svg id="faeden" aria-hidden="true"></svg>
         <div id="marken"></div>
       </section>
-      <section class="zeitkarte" aria-live="polite">
-        <p class="ago"></p><h2></h2><p class="text"></p>
-        <button class="btn vor" id="zeitlesen" aria-label="Vorlesen">${I.sprich}</button>
+      <section class="zeitkarte hud" aria-live="polite">
+        <div><h2></h2><p class="ago"></p></div>
+        <div class="bild"></div><p class="text"></p>
+        <ul class="merkmale"></ul>
+        <button class="rund klein" id="zeitlesen" aria-label="Vorlesen">${I.sprich}</button>
         <ul class="auch"></ul>
       </section>
+      <section class="gast hud">
+        <h3>${I.gruppe}Deine Welt<span></span></h3><ul></ul>
+        <button class="btn" id="g-ort">${I.berge}<span></span></button>
+      </section>
+      <nav class="kern" aria-label="Erdzeitalter">
+        <ol>${ZEIT.map(schichtKnopf).join('')}</ol>
+        <div class="lupe" aria-hidden="true" hidden><b></b><small></small></div>
+      </nav>
       <div class="streifen" id="streifen"></div>
+      <footer class="zufuss">
+        <button class="btn" id="g-sichern" aria-label="Welt speichern">${I.sichern}<span>Speichern</span></button>
+        <button class="btn" id="g-laden" aria-label="Gespeicherte Welten">${I.ordner}<span>Meine Welten</span></button>
+        <button class="btn" id="zuwahl" aria-label="Alle Tiere">${I.sammlung}<span>Alle Tiere</span></button>
+        <button class="btn gold" id="g-los">${I.start}<span>Welt starten</span></button>
+      </footer>
     </main>`
   );
   globus = new Kugel($('#globus'), { zeit: Z(S.era).zeit, auto: true, lon: -60, pitch: 20 });
   baueKern();
   $('#zuwahl').onclick = () => zeigeWahl();
+  $('#g-sichern').onclick = () => speichere();
+  $('#g-laden').onclick = zeigeWelten;
+  $('#g-los').onclick = starte;
+  $('#g-ort').onclick = () => waehleOrt(!!A.ids.length && nass(A.ids[0]), A.ort, setzeOrt);
+  $('#streifen').addEventListener('click', e => {
+    const m = e.target.closest('[data-mit]'),
+      t = e.target.closest('[data-tier]');
+    if (m) schalte(m.dataset.mit);
+    else if (t) zeigeTier(t.dataset.tier, S.era);
+  });
+  beiAuswahl(gaeste);
+  gaeste();
   $('#zeitlesen').onclick = e => vorlesen(e.currentTarget, Z(S.era).text, `assets/klang/sprache/${S.era}.mp3`);
   $('#globus').addEventListener('pointerdown', () => oeffne(null));
   beiWechsel.push(neu => (globus.pausiert = neu !== 'globus'));
   requestAnimationFrame(markenBild);
 }
 
+// Rechts: wer in der eigenen Welt lebt
+function gaeste() {
+  $('.gast h3 span').textContent = `${A.ids.length}/${MAX}`;
+  $('.gast ul').innerHTML =
+    A.ids
+      .map(i => `<li><img src="assets/bilder/${i}.webp" alt=""><b>${TIER[i].name}</b><button data-weg="${i}" aria-label="${TIER[i].name} herausnehmen">${I.x}</button></li>`)
+      .join('') || `<li class="leer">${I.plus}<span>Tippe unten auf ein Plus und stelle deine Welt zusammen.</span></li>`;
+  $$('.gast [data-weg]').forEach(b => (b.onclick = () => schalte(b.dataset.weg)));
+  $('#g-ort span').textContent = A.ort ? ORTSNAME[A.ort] : 'Umgebung wählen';
+  $('#g-los').disabled = $('#g-sichern').disabled = !A.ids.length;
+  zeichneKarten($('#streifen'));
+}
 // Der Bohrkern lässt sich antippen oder mit dem Finger abfahren: Die Lupe zeigt groß, welche Schicht darunter liegt
 function baueKern() {
   const kern = $('.kern ol'),
@@ -69,15 +105,16 @@ function baueKern() {
     document.body.classList.remove('reist');
     setzeZeit(id);
   };
-  const suche = y => {
-    const li = $$('li', kern).find(l => y < l.getBoundingClientRect().bottom) || kern.lastElementChild,
+  const suche = x => {
+    const li = $$('li', kern).find(l => x < l.getBoundingClientRect().right) || kern.lastElementChild,
       r = li.getBoundingClientRect(),
       id = li.firstElementChild.dataset.era;
     if (id === unter) return;
     unter = id;
     const n = inZeit(id).length;
     lupe.style.setProperty('--s', SCHICHT[id]);
-    lupe.style.top = `${r.top + r.height / 2 - kern.parentElement.getBoundingClientRect().top}px`;
+    const feld = kern.getBoundingClientRect();
+    lupe.style.left = `${Math.max(70, Math.min(feld.width - 70, r.left + r.width / 2 - feld.left))}px`;
     lupe.firstElementChild.textContent = Z(id).k;
     lupe.lastElementChild.textContent = n ? `${n} ${n > 1 ? 'Tiere' : 'Tier'}` : Z(id).ago;
     $$('button', kern).forEach(b => b.classList.toggle('drunter', b.dataset.era === id));
@@ -92,9 +129,9 @@ function baueKern() {
   kern.addEventListener('pointerdown', e => {
     kern.setPointerCapture(e.pointerId);
     lupe.hidden = false;
-    suche(e.clientY);
+    suche(e.clientX);
   });
-  kern.addEventListener('pointermove', e => unter && suche(e.clientY));
+  kern.addEventListener('pointermove', e => unter && suche(e.clientX));
   kern.addEventListener('pointerup', () => ende(true));
   kern.addEventListener('pointercancel', () => ende(false));
   // Tastatur und Vorlesehilfen lösen nur „click“ aus
@@ -103,7 +140,7 @@ function baueKern() {
 
 // ---------- Marken ----------
 // Liegen viele Fundorte dicht beisammen, stehen sie als Gruppe da und fächern sich beim Antippen auf
-const platz = () => (innerWidth <= 720 || innerHeight <= 520 ? 5 : 8);
+const platz = () => (innerWidth <= 720 || innerHeight <= 520 ? 5 : 7);
 function gruppiere(liste, hoechstens) {
   const gruppen = liste.map(m => ({ glieder: [m], mitte: m.punkt }));
   if (gruppen.length <= hoechstens) return gruppen;
@@ -153,7 +190,7 @@ function setzeMarken(tiere, zeit) {
   marken.forEach((m, i) => {
     m.el = $('#marken').children[i];
     m.f = $('#faeden').children[i];
-    m.el.onclick = () => (m.glieder ? oeffne(m) : zeigeTier(m.a.id));
+    m.el.onclick = () => (m.glieder ? oeffne(m) : zeigeTier(m.a.id, S.era));
   });
 }
 function oeffne(gruppe) {
@@ -165,7 +202,7 @@ function oeffne(gruppe) {
     for (const m of gruppe.glieder) [m.x, m.y] = [gruppe.x, gruppe.y];
   } else globus.lastInteract = performance.now();
   $$('#marken .gruppe').forEach(e => e.setAttribute('aria-expanded', !!gruppe && e === gruppe.el));
-  $$('#streifen button').forEach(b => (b.hidden = !!gruppe && !gruppe.glieder.some(m => m.a.id === b.dataset.tier)));
+  $$('#streifen .karte').forEach(b => (b.hidden = !!gruppe && !gruppe.glieder.some(m => m.a.id === b.dataset.karte)));
   $('#streifen').scrollLeft = 0;
 }
 const zuSehen = m => (offen ? m.gruppe === offen : !m.gruppe);
@@ -259,22 +296,17 @@ export function setzeZeit(id, sofort) {
   $('.zeitkarte .ago').textContent = z.ago;
   $('.zeitkarte h2').textContent = z.k;
   $('.zeitkarte .text').textContent = z.text.match(/^.+?[.!?](?=\s|$)/)?.[0] || z.text;
+  $('.zeitkarte .bild').style.backgroundImage = `url(assets/welten/${weltbild(id)}_klein.webp)`;
+  $('.merkmale').innerHTML = [I.thermo, I.tropfen, I.blatt].map((s, i) => `<li>${s}${MERKMALE[id][i]}</li>`).join('');
   zeigeHimmel(id, 2);
   setTimeout(() => {
     const w = $('#weltbild');
     while (w.children.length > 1) w.firstChild.remove();
   }, 1000);
   $('.auch').innerHTML = tiere.length ? '' : z.arten.map(a => `<li><b>${a[1]}</b> ${a[2]}<br>${a[3]}</li>`).join('');
-  $('#streifen').innerHTML = tiere
-    .map(
-      a =>
-        `<button data-tier="${a.id}">
-          <img src="assets/bilder/${a.id}.webp" alt="" loading="lazy" width="120" height="80"><span>${a.name}</span>
-        </button>`
-    )
-    .join('');
+  $('#streifen').innerHTML = tiere.map(a => karte(a)).join('');
+  zeichneKarten($('#streifen'));
   $('#streifen').scrollLeft = 0;
-  $$('#streifen button').forEach(b => (b.onclick = () => zeigeTier(b.dataset.tier)));
   setzeMarken(tiere, z.zeit);
   dreheHin(z, sofort);
   K.klangbett('zeitalter/' + id, 0.3);

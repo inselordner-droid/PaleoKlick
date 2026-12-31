@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { AUGEN, KIEFER } from './daten/augen.js';
 import { TIER } from './daten/tiere.js';
 import { schuppenBild, hautArt } from './haut.js';
+import { HELL } from './daten/hell.js';
+// Fülllicht für alle Tiere, je nach Ort von der Bühne eingestellt
+export const FUELL = { value: 0.2 };
 
 const KOPF = `
 uniform mat4 uRuhe;
@@ -60,7 +63,7 @@ uniform vec3 uLidFarbe;
 uniform float uLid;
 uniform vec2 uBlick;
 uniform sampler2D uSchuppen;
-uniform vec4 uHaut;
+uniform vec4 uHaut;uniform float uHell,uFuell;
 varying vec3 vRuhe;
 float hautH = .5;
 vec3 hautN = vec3(0.);`;
@@ -82,6 +85,8 @@ float imAuge = uAuge.w > 0. ? length(lage) : 9.;
   diffuseColor *= textureGrad(map, ort, ux, uy);
 }
 #endif
+// Dunkle Hautbilder aufhellen, die Farbe bleibt
+if (uHell < 1.) diffuseColor.rgb *= pow(max(dot(diffuseColor.rgb, vec3(.21, .72, .07)), .004), uHell - 1.);
 if (imAuge < 1.35) {
   float rand = mix(1.4, -1.1, uLid) + .35 * lage.x * lage.x * (1. - uLid), kante = lage.y - rand;
   float lid = smoothstep(-.06, .06, kante) * smoothstep(1.35, 1.1, imAuge) * step(.02, uLid);
@@ -113,8 +118,10 @@ if (uHaut.y > 0.) {
 // Streiflicht: Haut lässt am Rand etwas Licht durch und glänzt auf den Schuppenrücken
 const GLANZ = `#include <roughnessmap_fragment>
 roughnessFactor = clamp(roughnessFactor + (.5 - hautH) * uHaut.z, .28, 1.);`;
+// Dazu ein sanftes Licht aus Richtung der Kamera, damit kein Tier im Schatten schwarz absäuft
 const RAND = `#include <lights_fragment_end>
 {
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * uFuell * (1. - .75 * smoothstep(.12, .5, dot(diffuseColor.rgb, vec3(.21, .72, .07)))) * (.55 + .45 * max(dot(normal, normalize(vViewPosition)), 0.));
   float r = pow(1. - max(dot(normal, normalize(vViewPosition)), 0.), 3.);
   reflectedLight.indirectDiffuse += reflectedLight.indirectDiffuse * r * uHaut.w + reflectedLight.directDiffuse * r * uHaut.w * .4;
 }`;
@@ -176,6 +183,8 @@ export function gibGesicht(szene, id, original) {
     uArm: { value: (original.userData.arm ||= armPunkte(original)) },
     uSchuppen: { value: schuppenBild() },
     uHaut: { value: hautArt(TIER[id], original) },
+    uHell: { value: HELL[id] || 1 },
+    uFuell: FUELL,
     uLid: { value: 0 },
     uBlick: { value: new THREE.Vector2() },
   };

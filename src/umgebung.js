@@ -1,6 +1,6 @@
 // Zeitwelten: Panorama, Gelände, Licht und Pflanzen der jeweiligen Epoche. Alles in echten Metern, damit die Größen stimmen.
 import * as THREE from 'three';
-import { pflanzenModell } from './laden.js';
+import { pflanzenModell, textur } from './laden.js';
 import { wind, durch, naturMaterial, tiefe, richteGeo, vereinfache, lichte, mitIndex, WIND } from './natur.js';
 // hor = Höhe des Horizonts im Bild (0 oben) · baum/busch/boden = [Pflanze, Anteil] · dicht = wie viel wächst · Gras gibt es erst ab dem Paläogen
 export const WELTEN = {
@@ -284,17 +284,19 @@ export const WELTEN = {
     luft: 0xfff6cf,
   },
 };
-const TL = new THREE.TextureLoader(),
-  tex = new Map();
+const tex = new Map();
 export const bildTex = (u, srgb = true) => {
   if (!tex.has(u))
     tex.set(
       u,
-      TL.loadAsync(u).then(t => {
+      textur(u).then(t => {
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = 8;
         return t;
+      }).catch(e => {
+        tex.delete(u); // beim nächsten Mal neu versuchen
+        throw e;
       })
     );
   return tex.get(u);

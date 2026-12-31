@@ -25,7 +25,8 @@ for (const g of process.argv.slice(2)) {
             if (x.liegt) liegt++;
             const r = Math.min(x.r * 0.3, x.L * 0.12);
             for (const h of w.hindernisse) {
-              const t = h.r + r - Math.hypot(h.x - x.pos.x, h.z - x.pos.z);
+              if (w.koerper.niedrig(x, h)) continue;
+              const t = w.koerper.ragt(x, h, { x: x.pos.x, y: h.u, z: x.pos.z, r, art: 1 }, false); // echter Umriss, nicht der Kreis
               if (t > 0.02 * x.L) {
                 drin++;
                 tief = Math.max(tief, t / x.L);

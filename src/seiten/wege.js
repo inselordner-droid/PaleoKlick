@@ -10,12 +10,12 @@ let ziel = () => {},
 const tiefe = () => history.state?.tiefe || 0;
 const adresse = hash => location.pathname + location.search + hash;
 
-export function geh(hash, zustand = {}) {
+export function geh(hash, zustand = {}, statt = false) {
   if (stumm || hash === jetzt) {
     jetzt = hash;
     return;
   }
-  if (ersetzen || jetzt === null) history.replaceState({ ...zustand, tiefe: tiefe(), vor: history.state?.vor }, '', adresse(hash));
+  if (ersetzen || statt || jetzt === null) history.replaceState({ ...zustand, tiefe: tiefe(), vor: history.state?.vor }, '', adresse(hash));
   else history.pushState({ ...zustand, tiefe: tiefe() + 1, vor: jetzt }, '', adresse(hash));
   jetzt = hash;
 }

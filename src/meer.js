@@ -5,6 +5,7 @@ import { Umgebung, teil, bildTex, rau, rauBild, RAUBILD, steinU } from './umgebu
 import { wind, naturMaterial } from './natur.js';
 import { MEERE, meerFuer } from './daten/meere.js';
 import * as BAU from './riffbau.js';
+import { miss, punkte } from './fest.js';
 const PI = Math.PI,
   V = THREE.Vector3,
   zz = BAU.zz,
@@ -303,8 +304,16 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${m
         const g = typeof gr === 'number' ? new V(gr, gr, gr) : gr,
           c = farbe(f);
         c.offsetHSL((rnd() - 0.5) * 0.03, (rnd() - 0.5) * 0.12, (rnd() - 0.5) * 0.1);
-        liste.get(k).push([new THREE.Matrix4().compose(new V(x, y, z), q, g), c, Math.hypot(x, z)]);
-      };
+        const M = new THREE.Matrix4().compose(new V(x, y, z), q, g);
+        liste.get(k).push([M, c, Math.hypot(x, z)]);
+        return M;
+      },
+      // Punkte eines Bausteins für die feste Hülle; feine Korallen brauchen nur wenige
+      sammle = (L, art, s, M) => {
+        const g = form(art, s);
+        punkte(g, M, Math.ceil(g.attributes.position.count / (art === 'kruste' ? 1000 : 90)), L);
+      },
+      hart = art => !/^(wiege|blatt)$/.test(STOFF[art][0]);
     // Felsblöcke: ein paar auf der Spielfläche, dichter am Rand, dahinter Rücken bis in den Dunst
     const st = (this.stoecke = []),
       [ns, hoch] = W.stoecke;
@@ -323,10 +332,11 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${m
         hy = g * hoch * (0.75 + rnd() * 0.6) * (innen ? 0.8 : 1),
         gier = rnd() * 6.28,
         s = st.length % 4;
-      st.push({ x, y, z, g, hy, gier, s, r });
+      const b = { x, y, z, g, hy, gier, s, r, L: r - g < R * 1.3 ? [] : null };
+      st.push(b);
       Q.setFromEuler(E.set((rnd() - 0.5) * 0.2, gier, (rnd() - 0.5) * 0.2));
-      setz('kruste', s, x, y - g * 0.05, z, Q.clone(), new V(g, hy, g), W.boden.kruste);
-      if (r < R * 1.5) this.hindernisse.push({ x, z, r: g * 0.62, h: hy * 0.75 + y });
+      const M = setz('kruste', s, x, y - g * 0.05, z, Q.clone(), new V(g, hy, g), W.boden.kruste);
+      if (b.L) sammle(b.L, 'kruste', s, M);
       // Brocken am Fuß
       for (let k = 0; k < 9; k++) {
         const a = rnd() * 6.28,
@@ -336,7 +346,9 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${m
           q = g * (0.05 + rnd() * rnd() * 0.22);
         if (imBlick(X, Z) && Math.hypot(X, Z) > R * 0.55) continue;
         Q.setFromEuler(E.set(rnd() * 3, rnd() * 6, 0));
-        setz('brocken', (rnd() * 4) | 0, X, this.hoehe(X, Z) - q * 0.15, Z, Q.clone(), q, W.boden.kruste);
+        const f = (rnd() * 4) | 0,
+          M = setz('brocken', f, X, this.hoehe(X, Z) - q * 0.15, Z, Q.clone(), q, W.boden.kruste);
+        if (b.L && q > R * 0.02) sammle(b.L, 'brocken', f, M);
       }
     }
     // Wo liegt die Oberfläche der Blöcke? Höchste Punkte des echten Netzes, damit alles darauf sitzt
@@ -381,7 +393,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${m
         const gr = mix(g0, g1, Math.pow(rnd(), 1.4)) * R * deckel,
           s = (rnd() * formenN) | 0,
           f = fa[(rnd() * fa.length) | 0];
-        let x, y, z;
+        let x, y, z, block;
         nv.copy(auf);
         if (ort === 'riff' && rnd() < 0.86 && st.length) {
           const b = (Math.pow(rnd(), 1.35) * st.length) | 0,
@@ -392,6 +404,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${m
           nv.copy(c.n).lerp(auf, wiesig ? 0.7 : 0.35).normalize();
           y -= gr * 0.04;
           if (gr > st[b].g * 0.75) continue;
+          block = st[b];
         } else {
           const r = ort === 'rand' ? R * (1.04 + Math.pow(rnd(), 1.5) * 2) : R * Math.sqrt(rnd()) * (ort === 'wiese' ? 2.3 : 1.7),
             w = rnd() * 6.28;
@@ -410,11 +423,27 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${m
         const G = art === 'tang' ? new V(1, 1, 1).multiplyScalar(kl(gr, 0, (this.S - y) * 0.93)) : gr;
         Q.setFromUnitVectors(auf, nv).multiply(new THREE.Quaternion().setFromAxisAngle(auf, rnd() * 6.28));
         if (art === 'schale' && rnd() < 0.5) Q.multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), PI)), (y += gr * 0.1);
-        setz(art, s, x, y - (art === 'knolle' ? gr * 0.25 : 0), z, Q.clone(), G, f);
+        const M = setz(art, s, x, y - (art === 'knolle' ? gr * 0.25 : 0), z, Q.clone(), G, f);
+        // Korallen gehören zum Block, auf dem sie sitzen; große freistehende sind eigene Hindernisse
+        if (hart(art) && gr > R * 0.025) {
+          if (block?.L) sammle(block.L, art, s, M);
+          else if (!block && Math.hypot(x, z) < R * 1.3) {
+            const L = [];
+            sammle(L, art, s, M);
+            this.hindernisse.push(miss({ x, z, r: gr * 0.5, h: gr }, L, (x, z) => this.hoehe(x, z)));
+          }
+        }
         k++;
         if (/algen|seegras|seelilie|geweih|schale|kuppel/.test(art) && Math.hypot(x, z) < R * 0.95) this.weide.push(new V(x, y + (typeof G === 'number' ? G : G.y) * 0.45, z));
       }
     }
+    // Feste Hülle der Blöcke mit allem, was darauf wächst. h ist hier wie bisher die Höhe der Spitze im Wasser
+    for (const b of st)
+      if (b.L) {
+        this.hindernisse.push(miss({ x: b.x, z: b.z, r: b.g * 0.62, h: b.hy * 0.75 + b.y }, b.L, (x, z) => this.hoehe(x, z)));
+        b.L = null;
+      }
+    for (const h of this.hindernisse) h.h = h.o;
     // Stoffe und Netze
     const stoffe = {},
       stoff = async a =>
@@ -491,8 +520,15 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${m
         q = new THREE.Quaternion().setFromUnitVectors(achse, achse.clone().setY((B - A) / (l * 0.9)).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(auf, yaw)),
         o = new V(p.x, 0, p.z).multiplyScalar(sk).applyQuaternion(q),
         y = Math.min(Math.max((A + B) / 2, this.hoehe(x, z)), this.T * 0.45);
-      (teile[id] ||= []).push(new THREE.Matrix4().compose(new V(x - o.x, y - p.h * sk * 0.22 - o.y, z - o.z), q, new V(sk, sk, sk)));
-      if (id === 'stamm' && r < R * 1.2) for (const t of [-0.35, 0, 0.35]) this.hindernisse.push({ x: x + achse.x * l * t, z: z + achse.z * l * t, r: l * 0.12, h: y + p.h * sk * 0.8 });
+      const M = new THREE.Matrix4().compose(new V(x - o.x, y - p.h * sk * 0.22 - o.y, z - o.z), q, new V(sk, sk, sk));
+      (teile[id] ||= []).push(M);
+      if (r < R * 1.2 + l * 0.5) {
+        const L = [];
+        for (const t of p.T) if (!t.blatt) punkte(t.geo, M, Math.ceil(t.geo.attributes.position.count / 800), L);
+        const h = miss({ x, z, r: l * 0.5, h: y + p.h * sk * 0.8 }, L, (x, z) => this.hoehe(x, z));
+        h.h = h.o;
+        this.hindernisse.push(h);
+      }
     }
     if (W.stiele) {
       const [id, n] = W.stiele;

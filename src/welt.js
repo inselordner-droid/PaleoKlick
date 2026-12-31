@@ -6,7 +6,7 @@ import { TIER, jagt } from './daten/tiere.js';
 import { spiel, ruf } from './klang.js';
 import { Partikel } from './partikel.js';
 import { waehle, tue, tueWasser, rupfe, deckung, springt, versteckt, bodennah, weicheAus } from './verhalten.js';
-import { trenne, vorsicht, lies, paar, ragt } from './koerper.js';
+import { trenne, vorsicht, lies, paar, ragt, niedrig } from './koerper.js';
 import { Kleintiere } from './kleintiere.js';
 import { futterModell, speerModell, ladeFutter, futterMass } from './futter.js';
 const V = THREE.Vector3,
@@ -205,7 +205,8 @@ class Wesen {
   // Ist die Stelle erreichbar? Kein Fels, nicht zu tief
   gut(x, z) {
     const W = this.welt;
-    return W.tiefe(x, z) < this.watet && W.hindernisse.every(h => h.h < this.h * 0.12 || Math.hypot(h.x - x, h.z - z) > h.r + this.L * 0.2);
+    if (this.art.raum === 'wasser') return W.hindernisse.every(h => h.o > W.H * 0.7 ? Math.hypot(h.x - x, h.z - z) > h.r + this.L * 0.3 : true);
+    return W.tiefe(x, z) < this.watet && W.hindernisse.every(h => niedrig(this, h) || Math.hypot(h.x - x, h.z - z) > h.r + this.L * 0.2);
   }
   neuesZiel() {
     const W = this.welt,
@@ -220,7 +221,9 @@ class Wesen {
       if (this.gut(this.ziel.x, this.ziel.z) && (!nass || W.tiefe(this.ziel.x, this.ziel.z) > this.h * 0.3)) break;
     }
     if (this.art.raum === 'wasser') {
-      const g = W.meer ? W.meer.hoehe(this.ziel.x, this.ziel.z) : 0;
+      // über dem Grund und über dem Riff, das dort steht
+      let g = W.meer ? W.meer.hoehe(this.ziel.x, this.ziel.z) : 0;
+      if (!this.boden) for (const h of W.hindernisse) if (Math.hypot(h.x - this.ziel.x, h.z - this.ziel.z) < h.r + this.L * 0.25) g = Math.max(g, h.o);
       this.ziel.y = this.boden ? 0 : bodennah(this.art) ? g + this.L * zuf(0.12, 0.7) : Math.max(g + this.L * 0.25, zuf(W.H * 0.15, W.H * 0.9));
     }
   }
@@ -644,9 +647,17 @@ class Wesen {
     if (z.reich)
       z.reich = (this._rl ||= new V())
         .copy(z.reich)
-        .setY(z.reich.y - this.pos.y - this.yo + W.oben(z.reich.x, z.reich.z))
+        .setY(z.reich.y - this.pos.y - this.yo + W.oben(z.reich.x, z.reich.z) - (this.amBoden ? Math.sin(this.neig) * Math.hypot(z.reich.x - this.pos.x, z.reich.z - this.pos.z) : 0))
         .divideScalar(this.s);
     z.schwimmt = this.schwimmt;
+    // Bodenhöhe unter dem Maul im Verhältnis zum Stand des Tiers (Schneewehen, Ufer, Hänge)
+    z.vorBoden = 0;
+    if (W.gelaende && this.amBoden) {
+      const m = b.ruesselPos || b.maulPos, // Weltpunkt vom letzten Bild
+        k = b.kopfPos,
+        f = q => W.grund(q.x * this.s, q.z * this.s) - Math.sin(this.neig) * Math.hypot(q.x * this.s - this.pos.x, q.z * this.s - this.pos.z);
+      z.vorBoden = kl(Math.max(f(m), f(k)) - this.yo, -this.h * 0.4, this.h * 0.6) / this.s;
+    }
     this.federn(dt);
     b.update(dt, z);
     this.stelle(dt);
@@ -692,7 +703,7 @@ class Wesen {
     if (d > 1e-4) dx.divideScalar(d);
     tempo *= vorsicht(this, dx);
     for (const h of W.hindernisse) {
-      if (h.h < this.bw.H * this.s * 0.12) continue;
+      if (niedrig(this, h)) continue;
       const ex = this.pos.x - h.x,
         ez = this.pos.z - h.z,
         e = Math.hypot(ex, ez) || 0.01,
@@ -895,6 +906,13 @@ class Wesen {
         t2.set(-this.pos.z * -s, 0, this.pos.x * -s).normalize();
         t1.lerp(t2, weich(0.7, 1, rr / W.R)).normalize();
       }
+      // Am Baum oder Fels festgelaufen: an ihm entlang weiter, statt dagegenzudrücken
+      if (this.klemmt > 0.5) this.entlang = 1.2;
+      if ((this.entlang = (this.entlang || 0) - dt) > 0 && this.wand) {
+        const { x, z } = this.wand,
+          s = Math.sign(t1.z * x - t1.x * z) || 1;
+        t1.set(x * 0.6 - z * s, 0, z * 0.6 + x * s).normalize();
+      }
       t1.multiplyScalar(this.L * 2 + 3).add(this.pos);
       if (this.mutter)
         t1.copy(this.mutter.pos)
@@ -910,8 +928,16 @@ class Wesen {
       const h = this.grast,
         st = this.reichZ * 0.9,
         r = this.lenke(h, this.vg, dt, st);
+      if (this.klemmt > 1.2) {
+        // Hals oder Beine stoßen an einen Stamm: hier frisst es sich nicht gut, also weiter
+        this.klemmt = 0;
+        this.setze_('frei', { dauer: 0, grast: null });
+      }
       if (r.d < st * 1.15) {
-        rupfe(this, h, dt);
+        // Zu nah am Futter würde sich der Hals einrollen: dann frisst es ein Stück weiter vorn
+        const d = Math.hypot(h.x - this.pos.x, h.z - this.pos.z),
+          f = Math.max(1, (st * 0.86) / Math.max(d, 0.01));
+        rupfe(this, d > st * 0.86 ? h : (this._gr ||= new V()).set(this.pos.x + (d > st * 0.3 ? (h.x - this.pos.x) * f : Math.sin(this.gier) * st * 0.86), h.y, this.pos.z + (d > st * 0.3 ? (h.z - this.pos.z) * f : Math.cos(this.gier) * st * 0.86)), dt);
       }
     } else if (this.ruhe) this.halt(dt);
     else {
@@ -1602,7 +1628,7 @@ export class Welt {
     for (const w of this.wesen) if (w.mutter) w.setzen((w.herde() || w.mutter.pos).clone(), w.mutter.gier + zuf(-0.5, 0.5));
   }
   get koerper() {
-    return { lies, paar, ragt }; // für die Prüfungen in tests/
+    return { lies, paar, ragt, niedrig }; // für die Prüfungen in tests/
   }
   // Beim Aufstellen steht niemand in einem anderen, in einem Baum oder im Fels
   entwirre() {

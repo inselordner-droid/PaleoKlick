@@ -33,7 +33,7 @@ await Promise.all(
           alt.set(x, [x.pos.x, x.pos.z]);
           if (x.luft > 0.5) continue;
           for (const h of w.hindernisse) {
-            if (h.h < x.h * 0.12 || x.sprung) continue;
+            if (K.niedrig(x, h) || x.sprung) continue;
             for (const q of x.kp) {
               const t = K.ragt(x, h, q, w.raum === 'wasser') / q.r;
               if (t > 0.35) {

@@ -4,6 +4,7 @@ import { LU, LUFT, WU, setz } from './luft.js';
 import { Umgebung, teil, bildTex, rau, rauBild, RAUBILD, steinU } from './umgebung.js';
 import { ORTE } from './daten/orte.js';
 import { wind, WIND, naturMaterial, tiefe } from './natur.js';
+import { miss, missStamm, punkte } from './fest.js';
 const PI = Math.PI,
   V = THREE.Vector3,
   UP = new V(0, 1, 0),
@@ -555,6 +556,7 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
         x,
         z,
         s,
+        id,
       };
       platz[id].push(e);
       return e;
@@ -584,13 +586,13 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
       if (steh.some(b => Math.hypot(b.x - x, b.z - z) < (b.k + krone) * (W.wald > 1.3 ? 0.36 : 0.55))) continue;
       steh.push({ x, z, k: krone });
       n++;
-      setz(id, x, z, s, 0.08);
-      const h = mod[id].h * s;
+      const e = setz(id, x, z, s, 0.08),
+        h = mod[id].h * s;
       if (r < R * 1.5 + 4) {
         const k = Math.max(0, r - Math.min(h * 0.16, 3)) / r;
         this.weide.push(new V(x * k, h * (h < 7 ? 0.72 : 0.5), z * k));
       }
-      if (r < R * 1.3 + 6) this.hindernisse.push({ x, z, r: Math.max(0.12, h * 0.03), h });
+      if (r < R * 1.3 + 6) this.hindernisse.push({ x, z, r: Math.max(0.12, h * 0.03), h, stamm: e });
     }
     // im Wald stehen auch auf der Spielfläche ein paar Stämme
     for (let i = 0, n = 0; i < 40 && n < (W.innen || 0); i++) {
@@ -603,8 +605,7 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
       const s = g * (0.85 + rnd() * 0.3),
         h = mod[id].h * s;
       if (R < 5) break;
-      setz(id, x, z, s, 0.08);
-      this.hindernisse.push({ x, z, r: h * 0.03, h });
+      this.hindernisse.push({ x, z, r: h * 0.03, h, stamm: setz(id, x, z, s, 0.08) });
       n++;
     }
     // Felsen und Totholz
@@ -633,7 +634,7 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
           const t = (k / 4 - 0.5) * (gr - br * 2);
           this.hindernisse.push({ x: x + mi.x + lang.x * t, z: z + mi.z + lang.z * t, r: Math.max(br, gr * 0.1), h: ho });
         }
-      } else this.hindernisse.push({ x: x + mi.x, z: z + mi.z, r: gr * 0.44, h: ho });
+      } else this.hindernisse.push({ x: x + mi.x, z: z + mi.z, r: gr * 0.44, h: ho, fels: [e] });
       for (let k = 0; k < 6; k++) {
         const a = rnd() * 6.28,
           d = gr * (0.5 + rnd() * 0.4),
@@ -657,7 +658,7 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
           id = 'fels' + (1 + ((rnd() * 3) | 0));
         n++;
         const q = setz(id, x, z, gr / mod[id].b, gr * 0.12, 0.8);
-        if (gr > this.R * 0.045) this.hindernisse.push({ x: q.x, z: q.z, r: gr * 0.42, h: gr * 0.5 });
+        if (gr > this.R * 0.045) this.hindernisse.push({ x: q.x, z: q.z, r: gr * 0.42, h: gr * 0.5, fels: [q] });
       }
     }
     // Unterwuchs: Büsche und Farne in Gruppen, dicht zwischen den Bäumen, locker auf der Lichtung
@@ -756,6 +757,26 @@ gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
           z = Math.cos(w) * r;
         if (trocken(x, z)) setz('ast', x, z, ((0.5 + rnd() * 1.1) * Math.min(1, R / 5)) / mod.ast.b, 0, 0.1);
       }
+    // Jetzt steht alles: Hindernisse an der echten Form ausmessen
+    for (const h of this.hindernisse) {
+      const l = h.stamm ? [h.stamm] : h.fels || [],
+        nah = Math.hypot(h.x, h.z) - h.r * 1.5 < R * 1.25,
+        L = [];
+      h.u = this.hoehe(h.x, h.z);
+      h.o = h.u + h.h;
+      if (nah)
+        for (const e of l)
+          for (const t of mod[e.id].T) if (!t.blatt) punkte(t.geo, e.m, 1, L);
+      if (L.length) {
+        if (h.stamm) missStamm(h, L, (x, z) => this.hoehe(x, z), this.beine * 4 + 2);
+        else {
+          miss(h, L, (x, z) => this.hoehe(x, z));
+          h.h = h.o - h.u;
+        }
+      }
+      delete h.stamm;
+      delete h.fels;
+    }
     const M = await naturMaterial(),
       td = (this.tiefe = tiefe(M.blatt)),
       baeume = new Set(liste(W.baum));

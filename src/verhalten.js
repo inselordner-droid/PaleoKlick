@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { kl, mix, weich } from './bewegung.js';
 import { spiel } from './klang.js';
+import { niedrig } from './koerper.js';
 const V = THREE.Vector3,
   PI = Math.PI,
   zuf = (a, b) => a + Math.random() * (b - a),
@@ -427,7 +428,7 @@ export function weicheAus(w, dx) {
     dx.z -= (z / W.R) * 1.2;
   }
   for (const h of W.hindernisse) {
-    if (w.pos.y > h.h + w.L * 0.14) continue;
+    if (w.pos.y > h.o + w.L * 0.2 || (w.boden && niedrig(w, h))) continue;
     const ex = w.pos.x - h.x,
       ez = w.pos.z - h.z,
       e = Math.hypot(ex, ez) || 0.01,

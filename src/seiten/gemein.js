@@ -12,7 +12,7 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const app = $('#app');
 export const ZEIT = window.ZEITALTER;
 // B = 3D-Bühne, seite = sichtbare Seite, era = gewähltes Zeitalter
-export const S = { B: null, seite: null, era: 'kreide' };
+export const S = { B: null, seite: null, era: 'kreide', tier: null };
 
 // Farben der internationalen chronostratigraphischen Tabelle, leicht gedämpft
 export const SCHICHT = {
@@ -22,7 +22,7 @@ export const SCHICHT = {
   devon: '#CB8C37',
   karbon: '#67A599',
   perm: '#DE5238',
-  trias: '#8A4699',
+  trias: '#C07A3A',
   jura: '#3FAFC4',
   kreide: '#86C05C',
   palaeogen: '#F09A5B',
@@ -46,8 +46,10 @@ export const kopf = (id, groesse, alt = '') =>
 
 // ---------- Meldungen ----------
 let meldeUhr;
+export const stilleUhr = () => clearTimeout(meldeUhr);
 export function melde(t) {
   const e = $('#toast');
+  if (e.classList.contains('fest')) return; // eine Meldung mit Knopf bleibt stehen
   const a = TIERE.filter(a => t.startsWith(a.name)).sort((a, b) => b.name.length - a.name.length)[0]; // „Allosaurus anax“ vor „Allosaurus“
   e.innerHTML = a ? kopf(a.id, 44) : '';
   e.append(t);
@@ -55,9 +57,21 @@ export function melde(t) {
   clearTimeout(meldeUhr);
   meldeUhr = setTimeout(() => e.classList.remove('da'), 3200);
 }
-export const fall = e => {
+// Laden misslungen: Meldung mit Knopf, der es noch einmal versucht
+export const fall = (e, nochmal) => {
   console.error(e);
-  melde('Das hat nicht geklappt. Bitte versuche es noch einmal.');
+  clearTimeout(meldeUhr);
+  const m = $('#toast');
+  m.textContent = navigator.onLine === false ? 'Kein Internet. Das konnte nicht geladen werden.' : 'Das Laden hat nicht geklappt.';
+  if (nochmal) {
+    m.insertAdjacentHTML('beforeend', '<button class="btn">Noch einmal</button>');
+    m.lastChild.onclick = () => {
+      m.classList.remove('da', 'fest');
+      nochmal();
+    };
+    m.classList.add('fest');
+  }
+  m.classList.add('da');
 };
 
 // ---------- Ton und Vorlesen ----------
@@ -101,10 +115,12 @@ export function vorlesen(knopf, text, datei) {
 export const beiWechsel = [];
 export function wechsel(neu) {
   still();
+  if ($('#toast').classList.contains('fest')) $('#toast').classList.remove('da', 'fest');
+  if (S.B) S.B.fenster = null;
   ladeEnde();
   if (S.B?.ar) S.B.stopAR();
   document.body.dataset.seite = S.seite = neu;
-  document.body.classList.remove('ar');
+  document.body.classList.remove('ar', 'bearbeitet', 'zeigtinfo');
   $$('.seite', app).forEach(s => (s.hidden = s.id !== 'p-' + neu));
   const dreiD = neu === 'holo' || neu === 'buehne';
   $('#cv').hidden = !dreiD;

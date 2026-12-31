@@ -20,7 +20,7 @@ for (const g of process.argv.slice(2)) {
           n++;
           if (x.pos.y < u.hoehe(x.pos.x, x.pos.z)) drin++;
           if (x.pos.y > u.S) hoch++;
-          if (u.hindernisse.some(h => x.pos.y < h.h && Math.hypot(h.x - x.pos.x, h.z - x.pos.z) < h.r)) block++;
+          if (u.hindernisse.some(h => w.koerper.ragt(x, h, { x: x.pos.x, y: x.pos.y, z: x.pos.z, r: 0, art: 1 }, true) > 0)) block++;
         }
       }
       return JSON.stringify({ R: +w.R.toFixed(2), H: +w.H.toFixed(2), S: +u.S.toFixed(2), imBoden: drin / n, ueberWasser: hoch / n, imFels: +(block / n).toFixed(4), lage: w.wesen.map(x => [x.pos.x / w.R, x.pos.y / w.H, x.pos.z / w.R].map(q => +q.toFixed(2)).join(' ')) });

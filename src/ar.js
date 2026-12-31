@@ -61,6 +61,7 @@ async function webxr(B) {
     B.ziele(p ? punkt.set(p.x, p.y, p.z) : null, ohne > 5 ? -1.3 : null);
     B.jedesBild(dt);
     r.render(B.szene, B.kamera);
+    B.fertig?.(r.domElement);
   });
   let aus = false;
   const ende = async () => {
@@ -99,7 +100,8 @@ async function slam(B) {
   const cv = document.createElement('canvas');
   cv.id = 'ar';
   const mass = () => {
-    const d = Math.min(devicePixelRatio || 1, 2);
+    // zwei Millionen Bildpunkte reichen für ein scharfes Bild und halten den Speicher klein
+    const d = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2.2e6 / (innerWidth * innerHeight)));
     cv.width = Math.round(innerWidth * d);
     cv.height = Math.round(innerHeight * d);
   };
@@ -107,6 +109,8 @@ async function slam(B) {
   addEventListener('resize', mass);
   document.body.prepend(cv);
   let r,
+    spur = false,
+    wartet = 0,
     bild = null,
     fertig,
     kaputt;
@@ -117,7 +121,7 @@ async function slam(B) {
   const K = B.kamera,
     uhr = new THREE.Clock();
   const cam = () => ({
-    cam: { pixelRectWidth: cv.width, pixelRectHeight: cv.height, nearClipPlane: 0.02, farClipPlane: 400 },
+    cam: { pixelRectWidth: cv.width, pixelRectHeight: cv.height, nearClipPlane: 0.02, farClipPlane: 1500 },
     origin: K.position,
     facing: K.quaternion,
   });
@@ -126,6 +130,7 @@ async function slam(B) {
     onStart: ({ canvas, GLctx }) => {
       r = new THREE.WebGLRenderer({ canvas, context: GLctx, alpha: false, antialias: true });
       r.autoClear = false;
+      cv.addEventListener('webglcontextlost', B.verloren);
       r.setSize(canvas.width, canvas.height, false);
       B.richteRenderer(r);
       K.position.set(0, 1.4, 0);
@@ -141,7 +146,8 @@ async function slam(B) {
       const e = p.reality;
       if (!e || !r) return;
       const { rotation: q, position: o, intrinsics: I } = e;
-      B.spur?.(e.trackingStatus === 'NORMAL');
+      spur = e.trackingStatus === 'NORMAL';
+      B.spur?.(spur);
       if (I) {
         K.projectionMatrix.fromArray(I);
         K.projectionMatrixInverse.copy(K.projectionMatrix).invert();
@@ -152,10 +158,13 @@ async function slam(B) {
     },
     onRender: () => {
       if (!r) return;
-      B.ziele(null, 0);
+      // Erst wenn die Raumerkennung sitzt, wird gezielt; nach 6 Sekunden auch ohne
+      wartet += spur ? 9 : 1 / 60;
+      B.ziele(null, wartet > 6 ? 0 : null);
       B.jedesBild(uhr.getDelta());
       r.clearDepth();
       r.render(B.szene, K);
+      B.fertig?.(cv);
       if (bild) {
         cv.toBlob(bild, 'image/jpeg', 0.92);
         bild = null;
@@ -168,6 +177,7 @@ async function slam(B) {
   };
   const ende = () => {
     removeEventListener('resize', mass);
+    cv.removeEventListener('webglcontextlost', B.verloren);
     try {
       XR8.stop();
       XR8.clearCameraPipelineModules();
@@ -213,10 +223,9 @@ async function kamera(B) {
   let nord = null;
   K.position.set(0, 1.4, 0);
   K.rotation.set(-0.2, 0, 0);
-  K.fov = 60;
   K.near = 0.02;
-  K.far = 400;
-  K.updateProjectionMatrix();
+  K.far = 1500;
+  B.linse();
   document.body.classList.add('ar-video');
   const dreh = o => {
     if (o.alpha == null) return;
@@ -234,6 +243,7 @@ async function kamera(B) {
     B.ziele(null, 0);
     B.jedesBild(uhr.getDelta());
     r.render(B.szene, K);
+    B.fertig?.(r.domElement, v);
   });
   return {
     art: 'kamera',

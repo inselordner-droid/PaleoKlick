@@ -5,6 +5,7 @@ import { glb, tierModell, raeumeTier } from './laden.js';
 import { Bewegung, weich } from './bewegung.js';
 import { TIER } from './daten/tiere.js';
 import { HAUT } from './daten/haut.js';
+import { HELL } from './daten/hell.js';
 const { Vector3: V3, Quaternion: Q4, Matrix4: M4 } = THREE;
 const BILDER = 20, // Posen je Sekunde
   FEIN = 3, // Rechenschritte je Pose
@@ -254,6 +255,17 @@ async function bilder(id, g, teile) {
         x.fillRect(0, 0, c.width, c.height);
       }
       x.drawImage(q, 0, 0, c.width, c.height);
+      if (art !== 'normal' && HELL[id]) {
+        // Dunkle Haut aufhellen, wie in src/gesicht.js
+        const d = x.getImageData(0, 0, c.width, c.height),
+          p = d.data,
+          T = Float32Array.from({ length: 256 }, (_, i) => Math.pow(Math.max((i / 255) ** 2.2, 0.004), (HELL[id] - 1) / 2.2));
+        for (let i = 0; i < p.length; i += 4) {
+          const f = T[(p[i] * 0.21 + p[i + 1] * 0.72 + p[i + 2] * 0.07) | 0];
+          for (let j = 0; j < 3; j++) p[i + j] *= f;
+        }
+        x.putImageData(d, 0, 0);
+      }
       daten = await alsDatei(c, 'image/jpeg', art === 'normal' ? 0.9 : 0.88);
       name = `bilder/b${dateien.length}.jpg`;
     }

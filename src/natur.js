@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 export const wind = { uZ: { value: 0 }, uWind: { value: 1 }, uTon: { value: new THREE.Color(1, 1, 1) }, uNah: { value: 0 }, uSchnee: { value: 0 }, uNass: { value: 0 } };
-const L = new THREE.TextureLoader();
+import { textur } from './laden.js';
 let mats = null;
 const lade = (u, srgb, wdh) =>
-  L.loadAsync(u).then(t => {
+  textur(u).then(t => {
     t.flipY = false;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     if (wdh) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -95,11 +95,15 @@ const birkenbild = () => {
 };
 export async function naturMaterial() {
   return (mats ||= (async () => {
+    // hakt das Netz, darf der nächste Versuch neu laden
     const [b, r, n] = await Promise.all([
       lade('assets/natur/blatt.webp', true),
       lade('assets/natur/rinde.webp', true, true),
       lade('assets/natur/rinde_n.webp', false, true),
-    ]);
+    ]).catch(e => {
+      mats = null;
+      throw e;
+    });
     return {
       blatt: verpflanze(
         new THREE.MeshStandardMaterial({

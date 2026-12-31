@@ -13,7 +13,7 @@ const wahl = () =>
     document.querySelectorAll('.gewaehlt img').length,
     document.querySelector('#w-ort b').textContent,
   ]);
-await p.evaluate(() => document.querySelector('[data-tier=triceratops]').click());
+await p.evaluate(() => document.querySelector('.gitter [data-mit=triceratops]').click());
 sag('gewählt', !(await wahl())[0], await wahl());
 await p.click('#w-ort');
 await warte(400);
@@ -32,13 +32,14 @@ sag(
 );
 await p.goBack();
 await warte(1500);
-sag('Auswahl leer nach Browser-Zurück', (await wahl())[0] && !(await wahl())[1], await wahl());
-await p.evaluate(() => document.querySelector('[data-tier=triceratops]').click());
+sag('Auswahl bleibt nach Browser-Zurück', (await wahl())[1] === 1, await wahl());
+await p.click('#w-sichern');
+sag('Welt gespeichert', (await p.evaluate(() => JSON.parse(localStorage.getItem('pk-welten')).length)) === 1);
 await p.evaluate(() => document.querySelector('#w-los').click());
 await warte(4000);
 await p.screenshot({ path: S + 'm4.png' });
 await p.click('#b-zurueck');
 await warte(1500);
-sag('Auswahl leer nach Zurück-Knopf', (await wahl())[0] && !(await wahl())[1], await wahl());
+sag('Auswahl bleibt nach Zurück-Knopf', (await wahl())[1] === 1, await wahl());
 console.log(T.fehler.slice(0, 4));
 await T.zu();

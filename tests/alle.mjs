@@ -55,7 +55,7 @@ if (process.argv[2] === 'klang') {
         let t = null,
           schlecht = null,
           maxV = 0;
-        for (let i = 0; i < 900; i++) {
+        for (let i = 0; i < (id === 'argentinosaurus' || id === 'brontosaurus' ? 1800 : 900); i++) {
           w.update(1 / 30);
           maxV = Math.max(maxV, x.v);
           if (t === null && L.some(q => q.includes('frisst'))) t = w.zeit;

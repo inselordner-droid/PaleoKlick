@@ -9,10 +9,24 @@ const wurzel = new URL('./', location.href),
 const schluessel = pfad => new URL(`${pfad}?v=${DATEIEN[pfad]}`, wurzel).href;
 const pfadVon = url => decodeURIComponent(url.pathname.slice(wurzel.pathname.length)) || 'index.html';
 
-async function hole(c, pfad) {
-  const res = await fetch(new Request(new URL(pfad, wurzel), { cache: 'no-cache' }));
-  if (res.status !== 200) throw Error(`${res.status} ${pfad}`);
-  await c.put(schluessel(pfad), res.clone());
+// Wackelt das Netz, versucht es die Datei bis zu dreimal
+async function netz(adresse) {
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(new Request(adresse, { cache: 'no-cache' }));
+      if (res.status === 200) return res;
+      throw Error(`${res.status} ${adresse}`);
+    } catch (e) {
+      if (i >= 2) throw e;
+      await new Promise(ok => setTimeout(ok, 400 * 2 ** i));
+    }
+  }
+}
+// streng: Beim Speichern für offline muss jede Datei wirklich liegen. Sonst zählt nur, dass die App sie bekommt, auch bei vollem Speicher
+async function hole(c, pfad, streng) {
+  const res = await netz(new URL(pfad, wurzel)),
+    legt = c.put(schluessel(pfad), res.clone());
+  streng ? await legt : legt.catch(() => {});
   return res;
 }
 async function fehlende(c, pfade) {
@@ -26,7 +40,7 @@ async function speichere(c, pfade, melde) {
   melde?.(fertig, gesamt);
   const arbeiter = async () => {
     while (offen.length) {
-      await hole(c, offen.shift());
+      await hole(c, offen.shift(), true);
       melde?.(++fertig, gesamt);
     }
   };

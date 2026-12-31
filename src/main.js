@@ -7,6 +7,7 @@ import { baueGlobus, zeigeGlobus } from './seiten/globus.js';
 import { baueTier, zeigeTier } from './seiten/tier.js';
 import { baueWahl, zeigeWahl } from './seiten/wahl.js';
 import { baueBuehne, zeigeBuehne, arAus } from './seiten/spiel.js';
+import { baueLeiste } from './seiten/leiste.js';
 import { baueQuellen } from './seiten/quellen.js';
 import { baueStart, zeigeStart, startZu } from './seiten/startbild.js';
 import { baueOffline } from './seiten/offline.js';
@@ -29,13 +30,14 @@ function start() {
   baueTier();
   baueWahl();
   baueBuehne();
+  baueLeiste();
   baueStart();
   baueQuellen();
   $('#heim').onclick = () => (kamVon('') ? history.back() : zeigeStart());
   baueWege(zeige);
   baueOffline();
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || $('#dlg').open || !$('#start').classList.contains('fort')) return;
+    if (e.key !== 'Escape' || $('dialog[open]') || !$('#start').classList.contains('fort')) return;
     $({ holo: '#h-zurueck', wahl: '#w-zurueck', buehne: '#b-zurueck' }[S.seite] || '#weltbild').click();
   });
 }

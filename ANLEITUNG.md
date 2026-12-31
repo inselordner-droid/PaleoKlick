@@ -22,7 +22,10 @@ Der Computer öffnet die App. Für das Tablet zeigt das Fenster eine https-Adres
 - Verhalten: `src/welt.js` · Aufgaben wie Trinken, Fischen, Anpirschen, Verstecken, Luftholen in `src/verhalten.js` · Echsen und Libellen in `src/kleintiere.js` · Bewegung: `src/bewegung.js`
 - Blinzeln, Blick, Kiefer: `src/gesicht.js`, Maße je Tier in `src/daten/augen.js`
 - Vorbilder aus der heutigen Tierwelt (Gangart, Schrittlänge, Gleiten): `src/daten/gang.js`
-- Bildschirme: `src/seiten/` (Start, Weltkugel, Tier, Auswahl, Spiel, Quellen, Offline) · Farben und Bedienfelder: `src/app.css`
+- Bildschirme: `src/seiten/` (Weltkugel `globus.js`, Tier `tier.js`, Sammlung `wahl.js`, Spiel und AR `spiel.js`, eigene Welt `auswahl.js`, Leiste und Einstellungen `leiste.js`, Umgebungskarte `karte.js`, Foto und Video `film.js`) · Farben und Bedienfelder: `src/app.css`
+- Klima, Meer und Pflanzen je Zeitalter: `src/daten/merkmale.js`
+- AR: `src/buehne.js` und `src/ar.js`. Originalgröße richtet sich nach `SICHT` (Kamera zeigt in 1 m Abstand 2 m Breite)
+- Zu dunkle Tiere: `node tools/werkstatt/helligkeit.mjs` misst alle Hautbilder und schreibt `src/daten/hell.js`
 - Offline: Die App lädt zuerst nur den Kern (3 MB). Der Knopf „Offline speichern“ auf dem Startbildschirm holt alles.
 - Einheitliche Schreibweise: `npx prettier --write src`
 - Klänge: gleichnamige mp3 in `assets/klang/` ersetzen
@@ -41,6 +44,9 @@ Danach neu bauen: `npm run build`
 - `node tests/koepfe.mjs <bild.png> tyrannosaurus,yi '[{"maul":0},{"maul":1}]'` zeigt Köpfe groß (nach `node tools/build.mjs --dev`)
 - `node tests/ansichten.mjs <ordner>` macht Bilder aller Ansichten
 - `node tests/ar.mjs <ordner> kamera` (auch `slam`) prüft AR mit einem Testbild: zielen, hinstellen, schieben, drehen, skalieren, zurück. `node tests/usdz.mjs alle` prüft die Dateien für Apples AR-Ansicht (nach `node tools/build.mjs --dev`)
+- `node tests/robust.mjs` prüft Speicher, Neustart nach einem Absturz, Netzfehler und den Wechsel in die Welt
+- `node tests/oberflaeche.mjs <ordner> quer` (auch `hoch`, `klein`, `handy`, `handyquer`, `gross`) sucht Überdeckungen und prüft das Bearbeiten einer Welt
+- `node tests/kugel.mjs` prüft die Weltkugel
 - `node tests/menue.mjs <ordner>` prüft Auswahl, Umgebungswahl und Rückwege
 - Wetter: `src/wetter.js`, welches Wetter an welchem Ort kommt und die Ortsnamen: `src/daten/wetter.js`. Prüfen: `node tests/wetter.mjs`
 - `node tests/jagd.mjs` prüft, ob jeder Jäger passende Beute bekommt und jagt; wer wen mitbringt, steht in `src/daten/beute.js`
