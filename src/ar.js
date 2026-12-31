@@ -1,5 +1,6 @@
 // AR: 1. WebXR (Android), 2. 8th Wall (iPad/iPhone), 3. Kamera + Bewegungssensor
 import * as THREE from 'three';
+import { Ruhe } from './ruhe.js';
 const Q = new URLSearchParams(location.search),
   mobil = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export async function arArt() {
@@ -119,9 +120,14 @@ async function slam(B) {
     kaputt = n;
   });
   const K = B.kamera,
-    uhr = new THREE.Clock();
+    uhr = new THREE.Clock(),
+    // Das Kamerabild gehört genau zu dieser Lage: nur das feine Rauschen wegnehmen, höchstens etwa zwei Bildpunkte weit
+    ruhe = new Ruhe({ dreh: [1.5, 40], ort: [1.2, 60], leineDreh: 0.0028, leineOrt: 0.004 }),
+    mq = new THREE.Quaternion(),
+    mp = new THREE.Vector3();
+  let zuletzt = 0;
   const cam = () => ({
-    cam: { pixelRectWidth: cv.width, pixelRectHeight: cv.height, nearClipPlane: 0.02, farClipPlane: 1500 },
+    cam: { pixelRectWidth: cv.width, pixelRectHeight: cv.height, nearClipPlane: 0.05, farClipPlane: 1500 },
     origin: K.position,
     facing: K.quaternion,
   });
@@ -152,8 +158,13 @@ async function slam(B) {
         K.projectionMatrix.fromArray(I);
         K.projectionMatrixInverse.copy(K.projectionMatrix).invert();
       }
-      if (q) K.quaternion.set(q.x, q.y, q.z, q.w);
-      if (o) K.position.set(o.x, o.y, o.z);
+      if (q && o) {
+        const n = performance.now();
+        ruhe.nimm(mq.set(q.x, q.y, q.z, q.w).normalize(), mp.set(o.x, o.y, o.z), (n - zuletzt) / 1000);
+        zuletzt = n;
+        K.quaternion.copy(ruhe.q);
+        K.position.copy(ruhe.p);
+      }
       K.updateMatrixWorld(true);
     },
     onRender: () => {
@@ -219,11 +230,15 @@ async function kamera(B) {
     e = new THREE.Euler(),
     q0 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2),
     z = new THREE.Vector3(0, 0, 1),
-    q1 = new THREE.Quaternion();
+    q1 = new THREE.Quaternion(),
+    // Das Videobild hinkt dem Lagesensor nach: etwas Trägheit beruhigt also und passt zugleich besser zum Bild
+    ruhe = new Ruhe({ dreh: [1.1, 9], ort: [1, 1] }),
+    mq = new THREE.Quaternion();
+  let da = false;
   let nord = null;
   K.position.set(0, 1.4, 0);
   K.rotation.set(-0.2, 0, 0);
-  K.near = 0.02;
+  K.near = 0.05;
   K.far = 1500;
   B.linse();
   document.body.classList.add('ar-video');
@@ -232,16 +247,19 @@ async function kamera(B) {
     const g = Math.PI / 180;
     if (nord === null) nord = o.alpha;
     e.set(o.beta * g, (o.alpha - nord) * g, -o.gamma * g, 'YXZ');
-    K.quaternion
-      .setFromEuler(e)
+    da = true;
+    mq.setFromEuler(e)
       .multiply(q0)
       .multiply(q1.setFromAxisAngle(z, -(screen.orientation?.angle ?? window.orientation ?? 0) * g));
   };
   addEventListener('deviceorientation', dreh);
   const uhr = new THREE.Clock();
   r.setAnimationLoop(() => {
+    const dt = uhr.getDelta();
+    if (da) K.quaternion.copy(ruhe.nimm(mq, null, dt).q);
+    K.updateMatrixWorld(true);
     B.ziele(null, 0);
-    B.jedesBild(uhr.getDelta());
+    B.jedesBild(dt);
     r.render(B.szene, K);
     B.fertig?.(r.domElement, v);
   });

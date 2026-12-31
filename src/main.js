@@ -4,6 +4,7 @@ import { Buehne } from './buehne.js';
 import { $, S, melde, baueTon, baueLade } from './seiten/gemein.js';
 import { baueWege, kamVon } from './seiten/wege.js';
 import { baueGlobus, zeigeGlobus } from './seiten/globus.js';
+import { baueMarke } from './seiten/marke.js';
 import { baueTier, zeigeTier } from './seiten/tier.js';
 import { baueWahl, zeigeWahl } from './seiten/wahl.js';
 import { baueBuehne, zeigeBuehne, arAus } from './seiten/spiel.js';
@@ -27,6 +28,7 @@ function start() {
   baueTon();
   baueLade();
   baueGlobus();
+  baueMarke();
   baueTier();
   baueWahl();
   baueBuehne();

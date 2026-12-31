@@ -1166,6 +1166,8 @@ export class Bewegung {
       (n ? 0.38 : 0.8) * w.by + p.kopfG,
       p.kopfR - p.roll * 0.5 + w.br
     );
+    // Beim Rufen hebt sich der Rüssel weich, statt mit jedem Beben des Mauls auf und ab zu schnellen
+    const heb = (this.ruesselRuf = nah(this.ruesselRuf || 0, -0.55 * p.maul * weich(0.12, 0.4, p.maul), 4, dt));
     this.ruessel.forEach((r, i) => {
       if (this.art.id === 'mammut') {
         const h = w.reich;
@@ -1174,7 +1176,7 @@ export class Bewegung {
           r,
           (Math.sin(this.zeit * 1.1 - x * 0.7) * 0.07 -
             h * 0.06 +
-            (p.maul > 0.3 ? -0.55 * p.maul : 0) +
+            heb +
             Math.sin(f - x * 0.5) * 0.06 * geht) *
             this.ft,
           (Math.sin(this.zeit * 0.8 - x * 0.6) * 0.09 + w.w * 0.05) * this.ft

@@ -755,7 +755,7 @@ export class Buehne {
     r.setScissorTest(true);
     r.setScissor(b.left, y, b.width, b.height);
     r.setViewport(b.left, y, b.width, b.height);
-    r.setClearColor(0x052532, 0.92);
+    r.setClearColor(0x12143a, 0.92);
     r.clear();
     r.autoClear = false;
     s.overrideMaterial = F.huelle;
@@ -1021,7 +1021,7 @@ export class Buehne {
     this.renderer.setClearColor(0, 0);
     this.renderer.clear(); // sonst liegt das letzte Bild der Welt über der Kamera
     this.kamera.clearViewOffset();
-    this.kamera.near = 0.02;
+    this.kamera.near = 0.05;
     this.kamera.far = 1500;
     this.kamera.updateProjectionMatrix();
     nah.value = 0;
@@ -1127,12 +1127,16 @@ export class Buehne {
       const weit = Math.max(G * 0.7 + 0.35, Math.min(d.y < -0.05 ? (hoch / -d.y) * f : 1e9, Math.max(2.2, G * 1.4 + 0.5)));
       z.set(auge.x + (d.x / f) * weit, boden, auge.z + (d.z / f) * weit);
     }
-    if (this.zielDa) W.position.lerp(z, 0.25);
-    else W.position.copy(z);
+    // Ein kleines Wackeln der Hand lässt das Tier stehen, erst eine richtige Bewegung nimmt es mit
+    const weg = W.position.distanceTo(z),
+      frei = Math.max(0.012, auge.distanceTo(z) * 0.03);
+    if (!this.zielDa) W.position.copy(z);
+    else W.position.lerp(z, 0.25 * THREE.MathUtils.smoothstep(weg, frei * 0.4, frei * 2.5));
+    // Das Tier zeigt sich schräg von der Seite
+    const gier = Math.atan2(auge.x - W.position.x, auge.z - W.position.z) - 0.75 + this.drehung - this.gier0;
+    if (!this.zielDa || Math.abs(Math.sin((gier - W.rotation.y) / 2)) > 0.012) W.rotation.y = gier;
     this.zielDa = true;
     W.visible = true;
-    // Das Tier zeigt sich schräg von der Seite
-    W.rotation.y = Math.atan2(auge.x - W.position.x, auge.z - W.position.z) - 0.75 + this.drehung - this.gier0;
     this.arBoden = W.position.y;
   }
   // Leuchtender Ring unter dem Tier: beim Zielen und solange ein Finger es bewegt
@@ -1425,7 +1429,7 @@ export class Buehne {
 function leuchtring() {
   const g = new THREE.Group(),
     teil = (a, b, o, von = 0, w = PI * 2) =>
-      g.add(new THREE.Mesh(new THREE.RingGeometry(a, b, 96, 1, von, w).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x5fe6f5, transparent: true, opacity: o, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending })));
+      g.add(new THREE.Mesh(new THREE.RingGeometry(a, b, 96, 1, von, w).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x3fd0b5, transparent: true, opacity: o, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending })));
   teil(0.97, 1, 0.95);
   teil(0.9, 1.08, 0.13);
   teil(0.74, 0.75, 0.6);
@@ -1456,10 +1460,10 @@ void main(){
 #include <skinning_vertex>
 vec4 q=modelViewMatrix*vec4(transformed,1.);vN=normalize(transformedNormal);vB=normalize(-q.xyz);gl_Position=projectionMatrix*q;vY=gl_Position.y/gl_Position.w;}`,
       fragmentShader: `varying vec3 vN,vB;varying float vY;uniform float uK;
-void main(){float r=pow(1.-abs(dot(normalize(vN),normalize(vB))),1.7);float z=.72+.28*step(.5,fract(vY*44.));gl_FragColor=vec4(vec3(.32,.9,1.)*(.10+r*.95)*z*uK,1.);}`,
+void main(){float r=pow(1.-abs(dot(normalize(vN),normalize(vB))),1.7);float z=.72+.28*step(.5,fract(vY*44.));gl_FragColor=vec4(vec3(.25,.95,.80)*(.10+r*.95)*z*uK,1.);}`,
     }),
     geo = new THREE.OctahedronGeometry(0.5, 2),
-    mat = new THREE.MeshBasicMaterial({ color: 0xd8fbff, toneMapped: false }),
+    mat = new THREE.MeshBasicMaterial({ color: 0xfff8ec, toneMapped: false }),
     a = new V(),
     b = new V(),
     m = new THREE.Matrix4(),

@@ -388,8 +388,8 @@ class KontinentGlobus{
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,W,W);
     const s=ctx.createRadialGradient(CX,CY,R*.97,CX,CY,W/2); s.addColorStop(0,'rgba(120,200,255,.85)'); s.addColorStop(.35,'rgba(50,130,255,.3)'); s.addColorStop(1,'rgba(40,110,255,0)'); ctx.fillStyle=s; ctx.fillRect(0,0,W,W);
     ctx.save(); ctx.beginPath(); ctx.arc(CX,CY,R,0,7); ctx.clip();
-    ctx.fillStyle=sb>.3?kreis(R,[0,'#f2f8fc'],[1,'#a9c6dc']):kreis(R,[0,'#1d6fa8'],[.5,'#10497f'],[1,'#0a2c58']); ctx.fillRect(0,0,W,W);
-    ctx.fillStyle=sb>.3?'#e4eff6':'#2f8fae'; for(const p of SHELF){ if(t>p.begin) continue; const w=this.projektion(p,plateM(p.qi).M); if(w) ctx.fill(w); }
+    ctx.fillStyle=sb>.3?kreis(R,[0,'#f2fcfa'],[1,'#a9dcd3']):kreis(R,[0,'#279e88'],[.5,'#1d7263'],[1,'#144e44']); ctx.fillRect(0,0,W,W);
+    ctx.fillStyle=sb>.3?'#e4f6f3':'#2fae97'; for(const p of SHELF){ if(t>p.begin) continue; const w=this.projektion(p,plateM(p.qi).M); if(w) ctx.fill(w); }
     ctx.lineWidth=1.2*DPR; ctx.lineJoin='round';
     for(const p of POLYS){ if(t>p.begin) continue; const m=plateM(p.qi), w=this.projektion(p,m.M); if(!w) continue; const c=mVec(m.P,p.c);
       ctx.fillStyle=ctx.strokeStyle=landColor(Math.asin(clamp(c[2],-1,1))/D2R,t,p.jit,sb); ctx.fill(w); ctx.stroke(w); }
@@ -399,7 +399,7 @@ class KontinentGlobus{
   /* Namen der Kontinente als Text über der Kugel */
   schreibe(){ if(!this.beschriftung||!this.cv.parentElement) return; const {T:t,DPR}=this;
     if(!this.namen){ const n=this.namen=document.createElement('div'); n.setAttribute('aria-hidden','true'); n.style.cssText='position:absolute;inset:0;pointer-events:none;overflow:hidden;user-select:none;-webkit-user-select:none'; this.cv.after(n);
-      this.schilder=LABELS.map(l=>{ const s=document.createElement('span'); s.textContent=l.t; s.style.cssText=`position:absolute;left:0;top:0;white-space:nowrap;visibility:hidden;font:${l.big?700:600} 16px Gabarito,sans-serif;letter-spacing:${l.big?'.06em':'.02em'};color:#f3faff;text-shadow:0 0 3px #04122b,0 1px 5px #04122b,0 0 14px rgba(4,18,43,.85)`; n.append(s); return s; }); }
+      this.schilder=LABELS.map(l=>{ const s=document.createElement('span'); s.textContent=l.t; s.style.cssText=`position:absolute;left:0;top:0;white-space:nowrap;visibility:hidden;font:${l.big?700:600} 15px Sora,sans-serif;letter-spacing:${l.big?'.06em':'.02em'};color:#f5fdfb;text-shadow:0 0 3px #0c1238,0 1px 5px #0c1238,0 0 14px rgba(4,18,43,.85)`; n.append(s); return s; }); }
     const b=this.lage(), r=this.R/DPR, V=viewMatrix(this.lon0,this.pitch);
     LABELS.forEach((L,i)=>{ const s=this.schilder[i].style; let alpha=L.b===0?smooth(L.a,L.a-10,t):smooth(L.a+8,L.a-4,t)*smooth(L.b-8,L.b+2,t); const q=alpha>.01&&b.w>180?mVec(V,mVec(qMat(plateQuat(DATA.anch[L.p],t)),L.v)):null;
       if(q) alpha*=smooth(.12,.42,q[2])*(L.big?.95:.9); if(!q||alpha<=.01){ s.visibility='hidden'; return; }

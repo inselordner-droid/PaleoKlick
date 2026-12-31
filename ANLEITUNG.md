@@ -45,6 +45,8 @@ Danach neu bauen: `npm run build`
 - `node tests/ansichten.mjs <ordner>` macht Bilder aller Ansichten
 - `node tests/ar.mjs <ordner> kamera` (auch `slam`) prüft AR mit einem Testbild: zielen, hinstellen, schieben, drehen, skalieren, zurück. `node tests/usdz.mjs alle` prüft die Dateien für Apples AR-Ansicht (nach `node tools/build.mjs --dev`)
 - `node tests/robust.mjs` prüft Speicher, Neustart nach einem Absturz, Netzfehler und den Wechsel in die Welt
+- `node tests/logo.mjs <ordner>` prüft die Verwandlung ins Logo und den Wechsel der Tierköpfe
+- `node tests/zittern.mjs <tiere> 0.1` misst, wie stark die Tiere in AR bei Sensorrauschen zittern (`src/ruhe.js` glättet)
 - `node tests/oberflaeche.mjs <ordner> quer` (auch `hoch`, `klein`, `handy`, `handyquer`, `gross`) sucht Überdeckungen und prüft das Bearbeiten einer Welt
 - `node tests/kugel.mjs` prüft die Weltkugel
 - `node tests/menue.mjs <ordner>` prüft Auswahl, Umgebungswahl und Rückwege

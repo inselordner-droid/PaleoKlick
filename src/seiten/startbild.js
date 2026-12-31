@@ -1,7 +1,9 @@
-// Startbildschirm: Figur → Punkte → PaleoKlick-Zeichen → der Ring öffnet sich zur Urzeit → Zeichen fliegt nach oben links
+// Startbildschirm: Figur → Punkte → PaleoKlick-Logo → der Ring öffnet sich zur Urzeit → Logo fliegt nach oben links
 import { I } from '../symbole.js';
 import * as K from '../klang.js';
-import { FIGUR, baueVerwandlung, emblemKasten } from '../start.js';
+import { FIGUR, baueVerwandlung, logoKasten } from '../start.js';
+import { logo } from '../logo.js';
+import { naechsterKopf } from './marke.js';
 import { $, app, S, still } from './gemein.js';
 import { geh } from './wege.js';
 import { globus, zeigeGlobus, setzeZeit, zeitreise, reiseEnde, leereMarken } from './globus.js';
@@ -17,9 +19,9 @@ export function baueStart() {
   st.insertAdjacentHTML(
     'beforeend',
     `<header class="oben">
-      <button class="btn hell" id="offline" hidden></button>
+      <button class="klick" id="offline" hidden></button>
       <span class="luecke"></span>
-      <button class="btn hell quellen">${I.buch}<span>Quellen</span></button>
+      <button class="klick quellen">${I.buch}<span>Quellen</span></button>
     </header>`
   );
   $('#figur').onclick = verwandle;
@@ -89,6 +91,8 @@ const sanft = u => u * u * (3 - 2 * u);
 async function verwandle() {
   if (lauf) return;
   K.spiel('holo', { laut: 0.8 });
+  $('#figur').blur();
+  const tier = naechsterKopf();
   if (ruhig.matches) {
     oeffne();
     return startZu();
@@ -96,54 +100,55 @@ async function verwandle() {
   lauf = { schnell: 1, ab: false };
   const st = $('#start'),
     em = $('#emblem'),
-    f = $('#figur svg').getBoundingClientRect(),
-    k = emblemKasten(f, Math.min(innerWidth * 0.94, innerHeight * 0.74, 620));
-  k.left = Math.max(8, Math.min(innerWidth - k.width - 8, k.left));
+    k = logoKasten(Math.min(innerWidth * 0.92, innerHeight * 1.5, 860));
+  em.innerHTML = logo(tier);
   Object.assign(em.style, { left: k.left + 'px', top: k.top + 'px', width: k.width + 'px', height: k.height + 'px' });
-  const mx = k.left + (335 / 765) * k.width,
-    my = k.my;
-  st.style.setProperty('--x', mx + 'px');
-  st.style.setProperty('--y', my + 'px');
+  st.style.setProperty('--x', k.mx + 'px');
+  st.style.setProperty('--y', k.my + 'px');
   st.style.setProperty('--r', '0px');
   let V;
   try {
     const c = $('#morph'),
       neu = c.cloneNode();
     c.replaceWith(neu);
-    V = await baueVerwandlung(neu, f, k);
+    V = await baueVerwandlung(neu, $('#figur svg').getBoundingClientRect(), $('.sp-w'), k, tier);
     V.zeige(0);
   } catch (e) {
     console.warn(e);
   }
   st.classList.add('laeuft');
-  await phase(2500, u => {
+  await phase(2600, u => {
     V?.zeige(u);
     if (!V || u > 0.9) em.style.opacity = V ? (u - 0.9) * 10 : u;
   });
   st.classList.add('fertig');
   em.style.opacity = 1;
   if (lauf.schnell === 1) K.spiel('mammut', { laut: 0.55 });
-  await phase(850, () => {});
+  await phase(1500, () => {});
   V?.weg();
   oeffne();
-  await ringAuf(k, mx, my);
+  await ringAuf(k);
   const ab = lauf.ab;
   lauf = null;
   ab ? zeigeStart() : startZu();
 }
-function ringAuf(k, mx, my) {
+function ringAuf(k) {
   const st = $('#start'),
+    em = $('#emblem'),
     marke = $('.marke'),
     m = $('.marke i').getBoundingClientRect(),
-    weit = Math.hypot(Math.max(mx, innerWidth - mx), Math.max(my, innerHeight - my)) + 40;
+    // Auf schmalen Bildschirmen bleibt oben nur das runde Zeichen stehen
+    wort = $('.marke b').offsetWidth ? null : $('#emblem .wort'),
+    ziel = m.height / k.height,
+    weit = Math.hypot(Math.max(k.mx, innerWidth - k.mx), Math.max(k.my, innerHeight - k.my)) + 40;
   st.classList.add('offen');
   marke.style.opacity = 0;
   return phase(1500, u => {
     const w = sanft(Math.max(0, (u - 0.3) / 0.7)),
       r = u < 0.3 ? k.innen * Math.sin(((u / 0.3) * Math.PI) / 2) : k.innen + (weit - k.innen) * w;
     st.style.setProperty('--r', r + 'px');
-    $('#emblem').style.transform =
-      `translate(${(m.left - k.left) * w}px,${(m.top - k.top) * w}px) scale(${1 + (m.width / k.width - 1) * w})`;
+    em.style.transform = `translate(${(m.left - k.left) * w}px,${(m.top - k.top) * w}px) scale(${1 + (ziel - 1) * w})`;
+    if (wort) wort.style.opacity = 1 - w;
     if (u >= 1) marke.style.opacity = '';
   });
 }

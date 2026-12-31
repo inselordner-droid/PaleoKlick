@@ -28,7 +28,7 @@ export function baueGlobus() {
     `<main class="seite" id="p-globus">
       <div class="welt" id="weltbild"></div>
       <header class="oben">
-        <h1 class="marke"><button id="heim" aria-label="PaleoKlick, zum Startbildschirm"><i></i><b>PaleoKlick<small>Entdecke die Urzeit</small></b></button></h1>
+        <h1 class="marke"><button id="heim" aria-label="PaleoKlick, zum Startbildschirm"><i></i><b></b></button></h1>
         <span class="luecke"></span>
         ${tonKnopf()}
         <button class="rund quellen" aria-label="Quellen und Dank" title="Quellen">${I.buch}</button>

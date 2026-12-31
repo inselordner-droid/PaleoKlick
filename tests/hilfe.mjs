@@ -48,8 +48,12 @@ export async function auf(args = []) {
     neu,
     fehler,
     async zu() {
-      await b.close();
+      // Chrome beendet sich manchmal nicht von selbst: höchstens vier Sekunden warten
+      await Promise.race([b.close(), new Promise(r => setTimeout(r, 4000).unref())]);
+      b.process()?.kill('SIGKILL');
+      s.closeAllConnections();
       s.close();
+      setTimeout(() => process.exit(), 400);
     },
   };
 }

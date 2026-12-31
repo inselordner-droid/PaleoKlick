@@ -11,31 +11,28 @@
   font-display: swap;
 }
 @font-face {
-  font-family: Atkinson;
-  font-weight: 400;
-  src: url(../assets/fonts/atkinson-400.woff2);
+  font-family: Sora;
+  font-weight: 100 800;
+  src: url(../assets/fonts/sora.woff2);
+  /* Sora läuft breit: etwas kleiner, damit alles auf die Knöpfe passt */
+  size-adjust: 93%;
   font-display: swap;
 }
-@font-face {
-  font-family: Atkinson;
-  font-weight: 700;
-  src: url(../assets/fonts/atkinson-700.woff2);
-  font-display: swap;
-}:root {
+:root {
   /* Leitstand: dunkles Glas, türkise Lichtkanten, Gold für die Hauptsache. Kein Lila. */
-  --kante: #5fe6f5;
-  --kante2: rgb(95 230 245 / 0.28);
-  --glas: linear-gradient(160deg, rgb(9 42 56 / 0.88), rgb(3 17 26 / 0.86));
-  --glas2: rgb(12 52 68 / 0.6);
-  --nacht: #04131c;
-  --text: #f1fdff;
-  --text2: #a9d9e2;
-  --gold: #ffc84a;
+  --kante: #3fd0b5;
+  --kante2: rgb(63 208 181 / 0.28);
+  --glas: linear-gradient(160deg, rgb(26 26 70 / 0.88), rgb(15 15 40 / 0.86));
+  --glas2: rgb(50 52 108 / 0.55);
+  --nacht: #12143a;
+  --text: #fff8ec;
+  --text2: #d9d3c8;
+  --gold: #f7b23b;
   --gruen: #52e08d;
   --rot: #ff6152;
-  --orange: #ff9b45;
+  --orange: #f7b23b;
   --ink: #2b2659;
-  --dunkel: 3 17 26;
+  --dunkel: 15 15 40;
   --sl: max(14px, env(safe-area-inset-left, 0px));
   --sr: max(14px, env(safe-area-inset-right, 0px));
   --so: max(12px, env(safe-area-inset-top, 0px));
@@ -43,8 +40,8 @@
   --kopf: 58px;
   --links: 278px;
   --rechts: 268px;
-  --rahmen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' fill='none' stroke='%235fe6f5'%3E%3Cpath id='a' d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='6' opacity='.14'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='3' opacity='.3'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='1.3' opacity='.85'/%3E%3Cpath d='M4 30V19L19 4H31M65 4H77L92 19V30M92 66V77L77 92H65M31 92H19L4 77V66' stroke='%23bdf8ff' stroke-width='2.6'/%3E%3C/svg%3E");
-  --rahmen-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' fill='none' stroke='%23ffc84a'%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='8' opacity='.25'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='4' opacity='.5'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='2' stroke='%23ffe7a6'/%3E%3C/svg%3E");
+  --rahmen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' fill='none' stroke='%233fd0b5'%3E%3Cpath id='a' d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='6' opacity='.14'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='3' opacity='.3'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='1.3' opacity='.85'/%3E%3Cpath d='M4 30V19L19 4H31M65 4H77L92 19V30M92 66V77L77 92H65M31 92H19L4 77V66' stroke='%23c9fff2' stroke-width='2.6'/%3E%3C/svg%3E");
+  --rahmen-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' fill='none' stroke='%23f7b23b'%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='8' opacity='.25'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='4' opacity='.5'/%3E%3Cpath d='M19 4H77L92 19V77L77 92H19L4 77V19z' stroke-width='2' stroke='%23ffe0a8'/%3E%3C/svg%3E");
 }
 * {
   box-sizing: border-box;
@@ -61,7 +58,7 @@ body {
 }
 body {
   font:
-    400 16px/1.4 Atkinson,
+    400 16px/1.4 Sora,
     system-ui,
     sans-serif;
   color: var(--text);
@@ -90,7 +87,7 @@ h2,
 h3,
 b,
 button {
-  font-family: Atkinson, system-ui, sans-serif;
+  font-family: Sora, system-ui, sans-serif;
   font-weight: 700;
 }
 button {
@@ -187,7 +184,7 @@ canvas#ar {
   gap: 9px;
   min-height: 48px;
   padding: 8px 17px;
-  background: linear-gradient(rgb(20 92 112 / 0.85), rgb(6 40 54 / 0.9));
+  background: linear-gradient(rgb(26 106 91 / 0.85), rgb(24 24 66 / 0.9));
   white-space: nowrap;
 }
 .btn svg {
@@ -204,13 +201,12 @@ canvas#ar {
 }
 .btn.gold {
   min-height: 56px;
-  font-size: 19px;
-  background: linear-gradient(#80601a, #3c2b08);
-  color: #fff6dc;
-  text-shadow: 0 1px 6px rgb(0 0 0 / 0.5);
+  font-size: 18px;
+  background: linear-gradient(#ffc45c, #ee9f26);
+  color: #2b2659;
 }
 .btn.gold svg {
-  color: #ffe39a;
+  color: #2b2659;
 }
 .btn.gold::after,
 .karte[aria-pressed='true']::after {
@@ -223,12 +219,12 @@ canvas#ar {
   display: grid;
   place-items: center;
   flex: none;
-  color: #cdf8ff;
-  background: radial-gradient(circle at 50% 35%, rgb(18 78 98 / 0.92), rgb(3 20 30 / 0.92));
+  color: #fff8ec;
+  background: radial-gradient(circle at 50% 35%, rgb(23 93 80 / 0.92), rgb(16 16 44 / 0.92));
   border: 2px solid var(--kante);
   box-shadow:
-    inset 0 0 12px rgb(95 230 245 / 0.35),
-    0 0 10px rgb(95 230 245 / 0.25);
+    inset 0 0 12px rgb(63 208 181 / 0.35),
+    0 0 10px rgb(63 208 181 / 0.25);
 }
 .rund[aria-pressed='true'] {
   border-color: var(--gold);
@@ -284,26 +280,39 @@ canvas#ar {
 .marke button {
   display: flex;
   align-items: center;
-  gap: 10px;
   min-height: 48px;
-  text-align: left;
-  text-shadow: 0 1px 8px #000;
 }
-.marke i {
-  width: 63px;
-  height: 60px;
-  margin: -8px 0;
-  background: url(../assets/bilder/emblem.webp) center/contain no-repeat;
-  filter: drop-shadow(0 0 7px rgb(95 230 245 / 0.55));
-}
+.marke i,
 .marke b {
-  font-size: 22px;
-  line-height: 1.1;
+  height: 64px;
+  margin: -8px 0;
 }
-.marke small {
+.marke svg {
   display: block;
-  font: 400 13px Atkinson;
-  color: var(--text2);
+  width: auto;
+  height: 100%;
+}
+.logo .tier {
+  transform-origin: 100px 100px;
+}
+.marke .kommt {
+  animation: kopf-kommt 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.marke .geht {
+  animation: kopf-geht 0.35s ease-in both;
+}
+@keyframes kopf-kommt {
+  0%,
+  35% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-16deg);
+  }
+}
+@keyframes kopf-geht {
+  to {
+    opacity: 0;
+    transform: scale(0.6) rotate(14deg);
+  }
 }
 .reiter {
   --e: 16px;
@@ -325,13 +334,13 @@ canvas#ar {
   gap: 8px;
   height: 50px;
   padding: 0 16px;
-  color: #d5f3f8;
+  color: #f3ecdf;
   clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
 }
 .reiter button:is([aria-current='true'], [aria-selected='true']) {
-  background: linear-gradient(rgb(70 205 224 / 0.62), rgb(14 98 120 / 0.75));
+  background: linear-gradient(rgb(82 212 188 / 0.62), rgb(27 107 92 / 0.75));
   color: #fff;
-  box-shadow: inset 0 0 14px rgb(160 246 255 / 0.55);
+  box-shadow: inset 0 0 14px rgb(179 236 226 / 0.55);
 }
 body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   display: none;
@@ -358,7 +367,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: radial-gradient(circle at 50% 45%, rgb(3 17 26 / 0.15), rgb(3 17 26 / 0.86) 75%);
+  background: radial-gradient(circle at 50% 45%, #353c86, #1d2056 45%, var(--nacht));
 }
 @keyframes auf {
   from {
@@ -387,11 +396,11 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   height: 74px;
   transform: translateX(-50%);
   border-radius: 50%;
-  border: 2px solid rgb(95 230 245 / 0.55);
+  border: 2px solid rgb(63 208 181 / 0.55);
   box-shadow:
-    0 0 26px rgb(95 230 245 / 0.5),
-    inset 0 0 26px rgb(95 230 245 / 0.4),
-    0 0 0 10px rgb(95 230 245 / 0.07);
+    0 0 26px rgb(63 208 181 / 0.5),
+    inset 0 0 26px rgb(63 208 181 / 0.4),
+    0 0 0 10px rgb(63 208 181 / 0.07);
   mask: linear-gradient(transparent 38%, #000 62%);
   -webkit-mask: linear-gradient(transparent 38%, #000 62%);
 }
@@ -446,7 +455,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #14586c, #04202c);
+  background: radial-gradient(circle at 50% 35%, #1a6658, #151538);
   border: 3px solid var(--schicht);
   box-shadow: 0 0 12px var(--schicht);
 }
@@ -461,7 +470,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   height: 25px;
   border-radius: 13px;
   background: var(--gold);
-  color: #2b1c00;
+  color: #2b2659;
   font-size: 15px;
   line-height: 25px;
 }
@@ -618,7 +627,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   overflow: hidden;
   text-overflow: ellipsis;
   color: #fff;
-  background: linear-gradient(color-mix(in srgb, var(--s) 45%, #05202c), color-mix(in srgb, var(--s) 22%, #04161f));
+  background: linear-gradient(color-mix(in srgb, var(--s) 45%, #151539), color-mix(in srgb, var(--s) 22%, #11112d));
   border-bottom: 4px solid var(--s);
 }
 .kern button b {
@@ -627,7 +636,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
 .kern li button[aria-current='true'],
 .kern li button.drunter {
   background: var(--s);
-  color: #071a22;
+  color: #131332;
   box-shadow: 0 0 16px var(--s);
 }
 .lupe {
@@ -635,7 +644,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   bottom: 48px;
   transform: translateX(-50%);
   background: var(--s);
-  color: #071a22;
+  color: #131332;
   padding: 7px 14px;
   text-align: center;
   z-index: 6;
@@ -685,7 +694,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   --s: 6.5px;
   flex: none;
   width: 142px;
-  background: linear-gradient(rgb(12 56 72 / 0.9), rgb(3 18 27 / 0.95));
+  background: linear-gradient(rgb(17 67 58 / 0.9), rgb(15 15 41 / 0.95));
 }
 .karte > button:first-child {
   display: flex;
@@ -709,7 +718,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   overflow-wrap: anywhere;
 }
 .karte small {
-  font: 400 13px Atkinson;
+  font: 400 13px Sora;
   color: var(--text2);
 }
 .karte .mit {
@@ -727,19 +736,19 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   height: 26px;
   padding: 4px;
   border-radius: 50%;
-  background: rgb(3 20 30 / 0.9);
+  background: rgb(16 16 44 / 0.9);
   border: 1.5px solid var(--kante);
   color: var(--kante);
 }
 .karte[aria-pressed='true'] .mit svg {
   background: var(--gold);
-  border-color: #fff2cc;
-  color: #2b1c00;
+  border-color: #fff8ec;
+  color: #2b2659;
 }
 /* ---------- Hologramm ---------- */
 body[data-seite='holo'] {
   background:
-    radial-gradient(circle at 45% 55%, rgb(3 17 26 / 0.05), rgb(3 17 26 / 0.6) 85%),
+    radial-gradient(circle at 45% 55%, rgb(15 15 40 / 0.05), rgb(15 15 40 / 0.6) 85%),
     var(--weltbild), var(--nacht);
   background-position: center;
   background-size: cover;
@@ -800,7 +809,7 @@ body[data-seite='holo'] {
   min-height: 84px;
 }
 .fakt p {
-  font: 400 16px/1.35 Atkinson;
+  font: 400 16px/1.35 Sora;
 }
 .punkte {
   display: flex;
@@ -822,7 +831,7 @@ body[data-seite='holo'] {
   top: calc(var(--so) + var(--kopf) + 10px);
   width: 300px;
   padding: 10px 12px;
-  background: linear-gradient(rgb(9 42 56 / 0.88) 62px, transparent 62px);
+  background: linear-gradient(rgb(26 26 70 / 0.88) 62px, transparent 62px);
 }
 .fenster .wahlreiter {
   display: flex;
@@ -837,7 +846,7 @@ body[data-seite='holo'] {
   border: 1px solid var(--kante2);
 }
 .wahlreiter button[aria-selected='true'] {
-  background: linear-gradient(rgb(70 205 224 / 0.62), rgb(14 98 120 / 0.75));
+  background: linear-gradient(rgb(82 212 188 / 0.62), rgb(27 107 92 / 0.75));
   color: #fff;
 }
 .fenster .loch,
@@ -913,12 +922,12 @@ body[data-seite='holo'] {
   font-size: 13px;
 }
 .leiste button svg {
-  color: #cdf8ff;
+  color: #fff8ec;
   width: 27px;
   height: 27px;
 }
 .leiste button[aria-pressed='true'] {
-  background: rgb(95 230 245 / 0.2);
+  background: rgb(63 208 181 / 0.2);
   box-shadow: inset 0 0 0 1.5px var(--kante);
 }
 .leiste .mitte {
@@ -927,8 +936,8 @@ body[data-seite='holo'] {
   margin: -6px 6px;
   border-radius: 50%;
   border: 2px solid var(--kante);
-  background: radial-gradient(circle at 50% 35%, #1a7d96, #062836);
-  box-shadow: 0 0 16px rgb(95 230 245 / 0.5);
+  background: radial-gradient(circle at 50% 35%, #238d79, #181842);
+  box-shadow: 0 0 16px rgb(63 208 181 / 0.5);
 }
 .tun {
   position: absolute;
@@ -951,7 +960,7 @@ body[data-seite='holo'] {
 /* ---------- Sammlung ---------- */
 #p-wahl {
   background:
-    radial-gradient(circle at 50% 0, rgb(20 92 112 / 0.5), transparent 60%),
+    radial-gradient(circle at 50% 0, rgb(26 106 91 / 0.5), transparent 60%),
     var(--nacht);
 }
 .arten {
@@ -970,7 +979,7 @@ body[data-seite='holo'] {
   text-align: left;
   border: 1px solid var(--kante2);
   margin-top: 6px;
-  color: #d5f3f8;
+  color: #f3ecdf;
 }
 .arten button img {
   width: 44px;
@@ -978,9 +987,9 @@ body[data-seite='holo'] {
   object-fit: contain;
 }
 .arten button[aria-selected='true'] {
-  background: linear-gradient(90deg, rgb(70 205 224 / 0.5), rgb(14 98 120 / 0.55));
+  background: linear-gradient(90deg, rgb(82 212 188 / 0.5), rgb(27 107 92 / 0.55));
   border-color: var(--kante);
-  box-shadow: 0 0 12px rgb(95 230 245 / 0.35);
+  box-shadow: 0 0 12px rgb(63 208 181 / 0.35);
   color: #fff;
 }
 .wrolle {
@@ -1013,7 +1022,7 @@ body[data-seite='holo'] {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(rgb(3 17 26 / 0.1), rgb(3 17 26 / 0.88));
+  background: linear-gradient(rgb(15 15 40 / 0.1), rgb(15 15 40 / 0.88));
 }
 .idee i {
   position: absolute;
@@ -1301,7 +1310,7 @@ body[data-seite='holo'] {
   border-color: var(--gold);
   box-shadow:
     inset 0 0 0 1px var(--gold),
-    inset 0 0 12px rgb(255 200 74 / 0.35);
+    inset 0 0 12px rgb(247 178 59 / 0.35);
 }
 .futter img {
   width: 50px;
@@ -1327,10 +1336,10 @@ body[data-seite='holo'] {
   height: 158px;
   border-radius: 50%;
   border: 2px solid var(--kante);
-  background: radial-gradient(circle, rgb(6 40 54 / 0.35) 40%, rgb(3 20 30 / 0.75));
+  background: radial-gradient(circle, rgb(24 24 66 / 0.35) 40%, rgb(16 16 44 / 0.75));
   box-shadow:
-    inset 0 0 18px rgb(95 230 245 / 0.35),
-    0 0 0 5px rgb(95 230 245 / 0.1);
+    inset 0 0 18px rgb(63 208 181 / 0.35),
+    0 0 0 5px rgb(63 208 181 / 0.1);
   touch-action: none;
 }
 .kreuz i {
@@ -1341,8 +1350,8 @@ body[data-seite='holo'] {
   height: 64px;
   margin: -32px;
   border-radius: 50%;
-  background: radial-gradient(circle at 45% 35%, #7ff0ff, #1f8fa8 60%, #0d5669);
-  box-shadow: 0 0 18px rgb(95 230 245 / 0.6);
+  background: radial-gradient(circle at 45% 35%, #8ff0dc, #289f89 60%, #185e51);
+  box-shadow: 0 0 18px rgb(63 208 181 / 0.6);
 }
 .kreuz svg {
   position: absolute;
@@ -1351,7 +1360,7 @@ body[data-seite='holo'] {
   margin-left: -11px;
   width: 22px;
   height: 22px;
-  color: #cdf8ff;
+  color: #fff8ec;
   transform-origin: 11px 70px;
   transform: rotate(var(--g));
 }
@@ -1367,7 +1376,7 @@ body[data-seite='holo'] {
   height: 50px;
   border-radius: 50%;
   border: 2px solid var(--kante);
-  background: radial-gradient(circle at 50% 35%, #14586c, #04202c);
+  background: radial-gradient(circle at 50% 35%, #1a6658, #151538);
   overflow: hidden;
 }
 .wer img {
@@ -1418,7 +1427,7 @@ body[data-seite='holo'] {
 }
 .bestand button[aria-pressed='true'] {
   border-color: var(--gold);
-  box-shadow: 0 0 12px rgb(255 200 74 / 0.6);
+  box-shadow: 0 0 12px rgb(247 178 59 / 0.6);
 }
 .bestand img {
   width: 100%;
@@ -1533,7 +1542,7 @@ body:is(.ar, .ar-start) {
   width: 96px;
   height: 96px;
   pointer-events: none;
-  filter: drop-shadow(0 0 14px rgb(95 230 245 / 0.8));
+  filter: drop-shadow(0 0 14px rgb(63 208 181 / 0.8));
 }
 .zug.nein {
   opacity: 0.45;
@@ -1552,8 +1561,8 @@ body:is(.ar, .ar-start) {
   margin: -34px;
   border-radius: 50%;
   border: 2px solid var(--kante);
-  background: rgb(3 20 30 / 0.6);
-  color: #cdf8ff;
+  background: rgb(16 16 44 / 0.6);
+  color: #fff8ec;
   animation: tipp 1.5s infinite;
 }
 .tipp svg {
@@ -1563,7 +1572,7 @@ body:is(.ar, .ar-start) {
 @keyframes tipp {
   50% {
     transform: scale(0.88);
-    box-shadow: 0 0 0 16px rgb(95 230 245 / 0.18);
+    box-shadow: 0 0 0 16px rgb(63 208 181 / 0.18);
   }
 }
 /* ---------- Meldung, Ladebild, Fenster ---------- */
@@ -1575,9 +1584,9 @@ body:is(.ar, .ar-start) {
   transform: translate(-50%, -14px);
   width: max-content;
   max-width: min(520px, calc(100vw - 32px));
-  background: rgb(4 26 37 / 0.95);
+  background: rgb(19 19 50 / 0.95);
   border: 1.5px solid var(--kante);
-  box-shadow: 0 0 18px rgb(95 230 245 / 0.35);
+  box-shadow: 0 0 18px rgb(63 208 181 / 0.35);
   font-weight: 700;
   padding: 10px 17px;
   opacity: 0;
@@ -1624,9 +1633,9 @@ body:is(.ar, .ar-start) {
 /* Beim Wechsel in die 3D-Welt deckt das Ladebild alles ab: kein Foto blitzt dazwischen auf */
 body[data-seite='buehne'] #lade {
   background:
-    radial-gradient(circle, rgb(20 92 112 / 0.55), transparent 55%),
-    repeating-linear-gradient(0deg, transparent 0 38px, rgb(95 230 245 / 0.05) 38px 39px),
-    repeating-linear-gradient(90deg, transparent 0 38px, rgb(95 230 245 / 0.05) 38px 39px),
+    radial-gradient(circle, rgb(26 106 91 / 0.55), transparent 55%),
+    repeating-linear-gradient(0deg, transparent 0 38px, rgb(63 208 181 / 0.05) 38px 39px),
+    repeating-linear-gradient(90deg, transparent 0 38px, rgb(63 208 181 / 0.05) 38px 39px),
     var(--nacht);
 }
 .medaillon {
@@ -1636,8 +1645,8 @@ body[data-seite='buehne'] #lade {
   width: 170px;
   height: 170px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(20 92 112 / 0.9), rgb(3 20 30 / 0.95));
-  box-shadow: 0 0 34px rgb(95 230 245 / 0.45);
+  background: radial-gradient(circle, rgb(26 106 91 / 0.9), rgb(16 16 44 / 0.95));
+  box-shadow: 0 0 34px rgb(63 208 181 / 0.45);
 }
 .medaillon > i,
 .medaillon::after {
@@ -1677,15 +1686,15 @@ body[data-seite='buehne'] #lade {
 }
 dialog {
   color: var(--text);
-  background: linear-gradient(160deg, #0a3444, #04141d);
+  background: linear-gradient(160deg, #1e1e51, #10102c);
   border: 1.5px solid var(--kante);
-  box-shadow: 0 0 40px rgb(95 230 245 / 0.3);
+  box-shadow: 0 0 40px rgb(63 208 181 / 0.3);
   padding: 0;
   max-width: none;
   max-height: calc(100dvh - 24px);
 }
 dialog::backdrop {
-  background: rgb(2 10 16 / 0.72);
+  background: rgb(12 12 31 / 0.72);
 }
 dialog header {
   display: flex;
@@ -1734,7 +1743,7 @@ dialog h2 {
 }
 .qliste li img {
   border-radius: 50%;
-  background: #0d3f51;
+  background: #134b41;
 }
 .qw {
   display: grid;
@@ -1760,7 +1769,7 @@ dialog h2 {
   font-size: 14px;
   font-weight: 700;
   color: var(--text);
-  background: #14586c;
+  background: #1a6658;
   padding: 1px 8px;
   margin-top: 4px;
   text-decoration: none;
@@ -1807,7 +1816,7 @@ dialog h2 {
 }
 .ortgitter button[aria-pressed='true'] {
   border-color: var(--gold);
-  box-shadow: 0 0 12px rgb(255 200 74 / 0.5);
+  box-shadow: 0 0 12px rgb(247 178 59 / 0.5);
 }
 #einst,
 #welten {
@@ -1859,6 +1868,18 @@ dialog h2 {
   }
 }
 /* ---------- Kleinere Geräte ---------- */
+/* Tablet: Nur der offene Bereich trägt seinen Namen, dafür haben Logo und Tiername Platz */
+@media (max-width: 1300px) {
+  #nav button:not([aria-current='true']) span {
+    display: none;
+  }
+  #nav button {
+    min-width: 58px;
+  }
+  .oben .schild {
+    max-width: calc(50vw - 262px);
+  }
+}
 @media (max-width: 1120px) and (min-width: 721px) {
   :root {
     --links: 246px;
@@ -1876,9 +1897,8 @@ dialog h2 {
   .oben .schild {
     max-width: calc(50vw - 200px);
   }
-  .marke small,
-  #nav span {
-    display: none;
+  #nav button span {
+    display: none !important;
   }
   .reiter button {
     min-width: 56px;
@@ -1951,13 +1971,11 @@ dialog h2 {
     height: 44px;
   }
   .marke b,
-  .marke small,
   .oben .schild p {
     display: none;
   }
   .marke i {
-    width: 50px;
-    height: 48px;
+    height: 52px;
   }
   #nav .reiter,
   .reiter button {
@@ -2256,9 +2274,9 @@ dialog h2 {
   .reiter button {
     height: 40px;
   }
-  .marke i {
-    width: 46px;
-    height: 44px;
+  .marke i,
+  .marke b {
+    height: 50px;
   }
   #p-globus {
     --unten: 140px;
@@ -2457,7 +2475,7 @@ dialog h2 {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at var(--x, 50%) var(--y, 42%), #1c6c80, #0b3444 45%, var(--nacht));
+  background: radial-gradient(circle at 50% 45%, #353c86, #1d2056 45%, var(--nacht));
   opacity: 0;
   transition: opacity 1.9s ease-in-out;
 }
@@ -2486,6 +2504,11 @@ dialog h2 {
 #start.fertig #morph {
   opacity: 0;
   transition: opacity 0.25s;
+}
+#emblem > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 #emblem {
   position: absolute;
@@ -2567,7 +2590,7 @@ dialog h2 {
   top: 80%;
   width: 22%;
   aspect-ratio: 1;
-  color: var(--ink);
+  color: #2b2659;
   transform: translate(-50%, -50%) rotate(-12deg);
   display: grid;
   place-items: center;
@@ -2611,8 +2634,44 @@ dialog h2 {
 #start.laeuft #figur {
   cursor: default;
 }
-#start .btn {
-  color: #fff;
+/* Auf dem Startbildschirm: helle, runde Knöpfe wie bei klickwinkel */
+.klick {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 20px 11px;
+  border-radius: 18px;
+  font:
+    700 18px/1.2 Gabarito,
+    sans-serif;
+  color: var(--ink);
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 3px #2db49b,
+    inset 0 -6px 0 #2db49b;
+  white-space: nowrap;
+}
+.klick svg {
+  color: #2db49b;
+  stroke-width: 2.6;
+}
+.klick:active {
+  transform: translateY(2px);
+}
+.klick.bereit svg {
+  color: #f7b23b;
+}
+#start .klick:focus-visible {
+  outline-color: #f7b23b;
+}
+#figur:focus-visible {
+  outline: none;
+}
+#figur:focus-visible .tipphand {
+  outline: 4px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 12px;
 }
 #start .quellen svg {
   width: 26px;

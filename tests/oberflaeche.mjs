@@ -27,6 +27,9 @@ const pruefe = () => {
       if (b > 3 && h > 3 && n(e) < n(o)) f.push(`${n(e)} × ${n(o)}`);
     }
   }
+  // Abgeschnittene Beschriftungen
+  for (const e of document.querySelectorAll('.seite:not([hidden]) :is(button,h2,h3,b,span), #nav span'))
+    if (e.offsetParent && e.childElementCount === 0 && e.textContent.trim() && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible') f.push('gekürzt: ' + e.textContent.trim().slice(0, 30));
   return [...new Set(f)];
 };
 for (const [k, [w, h]] of Object.entries(G).filter(g => !process.argv[3] || g[0] === process.argv[3])) {

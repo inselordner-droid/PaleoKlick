@@ -71,7 +71,7 @@ Skelette, Bewegungen, Größen und Texturgrößen wurden für PaleoKlick neu ang
 | Farben der Zeitalter | [International Chronostratigraphic Chart](https://stratigraphy.org/chart) | International Commission on Stratigraphy |  |
 | Geräusche und Vorlesestimme | [mit KI erzeugt](https://elevenlabs.io) | ElevenLabs |  |
 | Schrift | [Gabarito](lizenzen/schrift-gabarito.txt) | The Gabarito Project Authors | OFL |
-| Schrift | [Atkinson Hyperlegible](lizenzen/schrift-atkinsonhyperlegible.txt) | Braille Institute | OFL |
+| Schrift | [Sora](lizenzen/schrift-sora.txt) | The Sora Project Authors | OFL |
 | 3D | [three.js](lizenzen/three.txt) | three.js authors | MIT |
 | 3D | [meshoptimizer](lizenzen/meshoptimizer.txt) | Arseny Kapoulkine | MIT |
 | AR auf iPad und iPhone | [8th Wall Engine, ohne Gewähr](lizenzen/8thwall-engine.txt) | © Niantic Spatial, Inc. | 8th Wall |

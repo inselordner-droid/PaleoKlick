@@ -72,8 +72,8 @@ export function maleKarte(cv) {
     x.rotate(-t.gier);
     x.scale(1, 1);
     const q = (t === held ? 7 : t.jung ? 3.6 : 5) * d;
-    x.fillStyle = t === held ? '#ffc84a' : t.art.kost === 'pflanzen' ? '#7df0a8' : '#ff8a5c';
-    x.strokeStyle = '#04131c';
+    x.fillStyle = t === held ? '#f7b23b' : t.art.kost === 'pflanzen' ? '#7df0a8' : '#ff8a5c';
+    x.strokeStyle = '#12143a';
     x.beginPath();
     x.moveTo(0, q * 1.2);
     x.lineTo(q * 0.8, -q);
@@ -85,13 +85,13 @@ export function maleKarte(cv) {
     x.restore();
   }
   x.restore();
-  x.strokeStyle = '#5fe6f5';
+  x.strokeStyle = '#3fd0b5';
   x.lineWidth = 2 * d;
   x.beginPath();
   x.arc(m, m, r, 0, 7);
   x.stroke();
-  x.fillStyle = '#eafcff';
-  x.font = `700 ${11 * d}px Atkinson, sans-serif`;
+  x.fillStyle = '#fff8ec';
+  x.font = `700 ${11 * d}px Sora, sans-serif`;
   x.textAlign = 'center';
   x.fillText('N', m, 15 * d);
 }
