@@ -1109,7 +1109,7 @@ vF=mix(uC1,uC2,clamp(n1*.5+n2*.45+iO.w*.35-.1,0.,1.))*(.72+.5*n3);`
   // Langsames Gerät: erst kein Spiegelbild, dann weniger Halme und Farne
   guete(s) {
     this.stufe = s;
-    const f = [1, 0.75, 0.5, 0.3][s];
+    const f = [1, 0.75, 0.5, 0.3, 0.3][s];
     if (this.wald) this.wald.geometry.instanceCount = Math.ceil(this.wald.userData.alle * (s >= 3 ? 0.5 : 1));
     this.unterwuchs.traverse(o => {
       if (o.isInstancedMesh && o.userData.alle) o.count = Math.ceil(o.userData.alle * f);

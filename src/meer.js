@@ -30,6 +30,7 @@ const formen = new Map(), // einmal gerechnete Formen bleiben im Speicher
     return formen.get(k);
   };
 
+const farbeAb = (h, r, g, b) => (Math.round((h >> 16) * r) << 16) | (Math.round(((h >> 8) & 255) * g) << 8) | Math.round((h & 255) * b);
 export class Meer extends Umgebung {
   constructor(tiere) {
     super();
@@ -54,12 +55,12 @@ export class Meer extends Umgebung {
     else {
       // Riff: Rücken und Pfeiler; Hang: links steigt die Küste, rechts fällt der Boden ins Blau ab
       const n = rau(x / (R * 0.75) + 4, z / (R * 0.75)) * 0.65 + rau(x / (R * 0.29), z / (R * 0.29) + 7) * 0.35;
-      h += a * (weich(0.42, 0.72, n) * this.S * 0.42 + (rau(x / (R * 0.12), z / (R * 0.12)) - 0.5) * R * 0.05);
+      h += a * (weich(0.42, 0.72, n) * this.T * 0.42 + (rau(x / (R * 0.12), z / (R * 0.12)) - 0.5) * R * 0.05);
       if (A === 'hang') {
         const q = (x * 0.86 + z * 0.35) / R + (rau(z / (R * 0.8), 3) - 0.5) * 0.8;
-        h += weich(-0.9, -2.7, q) * this.S * (0.75 + 0.35 * n);
-        h -= weich(1.05, 3.4, q) * this.S * 0.9;
-      } else h += weich(R * 2.4, R * 4.6, r) * this.S * 0.35 * rau(Math.atan2(x, z) * 2.2 + 5, 1);
+        h += weich(-0.9, -2.7, q) * this.T * (0.75 + 0.35 * n);
+        h -= weich(1.05, 3.4, q) * this.T * 0.9;
+      } else h += weich(R * 2.4, R * 4.6, r) * this.T * 0.35 * rau(Math.atan2(x, z) * 2.2 + 5, 1);
     }
     return h;
   }
@@ -68,18 +69,23 @@ export class Meer extends Umgebung {
       rnd = zz(4177 + this.name.length * 97 + this.name.charCodeAt(1) * 11);
     this.R = R;
     this.H = H;
-    this.S = Math.max(H * 1.07, R * 0.72); // Höhe des Wasserspiegels
-    if (W.tief) this.S = H * 6;
+    this.T = Math.max(H * 1.07, R * 0.72); // Maß für Riffe und Hänge
+    this.S = Math.max(this.T, R * (W.tiefe || 0)); // Höhe des Wasserspiegels
+    if (W.tief) this.S = this.T = H * 6;
     this.decke = W.tief ? 1e9 : this.S;
     const rr = (this.rr = R * 8.5),
       a = (W.sonne[0] * PI) / 180,
       el = (W.sonne[1] * PI) / 180;
     this.sonne = new V(Math.sin(a) * Math.cos(el), Math.sin(el), -Math.cos(a) * Math.cos(el));
-    this.licht = { farbe: W.sonne[2], staerke: W.sonne[3], oben: W.wasser[0], unten: W.boden.schlick };
+    // In der Tiefe kommt weniger und blaueres Licht an
+    const t = (this.tief = W.tiefe ? weich(0.8, 2.6, W.tiefe) : 0),
+      ab = (h, r, g, b) => farbeAb(h, mix(1, r, t), mix(1, g, t), mix(1, b, t));
+    this.F = [ab(W.wasser[0], 0.34, 0.62, 0.78), ab(W.wasser[1], 0.5, 0.66, 0.78), ab(W.wasser[2], 0.55, 0.62, 0.72)];
+    this.licht = { farbe: ab(W.sonne[2], 0.72, 0.95, 1), staerke: W.sonne[3] * mix(1, 0.78, t), oben: this.F[0], unten: W.boden.schlick };
     this.sicht = W.sicht * R;
     this.luftAn();
     this.nebel = new THREE.Fog(0xffffff, 1, 2);
-    this.nebelFarbe = W.wasser[1];
+    this.nebelFarbe = this.F[1];
     wind.uWind.value = W.suess ? 0.55 : W.tief ? 0.25 : 1;
     wind.uSchnee.value = 0;
     wind.uTon.value.setRGB(0.9, 0.95, 0.75);
@@ -106,9 +112,9 @@ export class Meer extends Umgebung {
       s = this.sicht,
       rot = kl(1.45 + Math.log10(Math.max(this.R, 0.1)) * 0.12, 1.3, 1.7);
     Object.assign(LU.uNa.value, { x: this.decke, y: 1 / kl(this.R * 0.9, 0.2, 7), z: W.netz, w: 2 });
-    setz(LU.uNb, W.wasser[0]);
-    setz(LU.uNf, W.wasser[1]);
-    setz(LU.uNc, W.wasser[2]);
+    setz(LU.uNb, this.F[0]);
+    setz(LU.uNf, this.F[1]);
+    setz(LU.uNc, this.F[2]);
     Object.assign(LU.uNd.value, { x: this.sonne.x, y: this.sonne.y, z: this.sonne.z, w: wind.uZ.value });
     Object.assign(LU.uNe.value, W.suess ? { x: 1.1 / s, y: 1.05 / s, z: 1.5 / s } : { x: rot / s, y: 1 / s, z: 0.92 / s });
   }
@@ -245,7 +251,7 @@ vec3 n=normalize(vec3(-dh.x*.2,1.,-dh.y*.2)*vec3(uL.y,1.,uL.y));float c=dot(r,n)
 float fen=smoothstep(.5,.78,c);float s=max(dot(normalize(r+n*.0+vec3(dh.x,0.,dh.y)*.25),uNd.xyz),0.);
 vec3 hi=mix(uNb,vec3(1.),.45)*(1.+.25*(h-.5));vec3 sp=mix(uNf,uNc,.35)*(.72+.75*h*h)+uNb*.16*smoothstep(.62,.9,h);
 vec3 f=mix(sp,hi,fen)+vec3(1.,.98,.9)*(pow(s,60.)*1.1+pow(s,9.)*.22)*(.55+.9*h);f+=uNb*.4*smoothstep(.70,.86,h)*(1.-fen)*uL.y;
-gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62)),1.);}`,
+gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*${mix(0.62, 2.7, this.tief).toFixed(2)})),1.);}`,
       });
     this.oben = new THREE.Mesh(g, m);
     this.oben.position.y = this.S;
@@ -271,7 +277,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
-      uniforms: { ...LU, uZ: wind.uZ, uRau: { value: rauBild }, uS: { value: new THREE.Vector2(this.S, R) }, uSt: { value: this.W.suess ? 0.2 : 0.17 } },
+      uniforms: { ...LU, uZ: wind.uZ, uRau: { value: rauBild }, uS: { value: new THREE.Vector2(this.S, R) }, uSt: { value: this.W.suess ? 0.2 : mix(0.17, 0.3, this.tief) } },
       vertexShader:
         'attribute vec4 iA;uniform vec2 uS;uniform vec4 uNd;varying vec2 vU;varying float vA,vD;varying vec3 vR;void main(){vec3 l=-uNd.xyz;vec3 o=vec3(iA.x,uS.x,iA.y);vec3 z=cameraPosition-o;vec3 q=normalize(cross(l,z));float h=uS.x*1.25;vec3 p=o+l*h*(1.-position.y)+q*position.x*iA.z*(1.5-.5*position.y);vU=position.xy+vec2(.5,0.);vA=iA.w;vR=p-cameraPosition;vD=length(vR);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
       fragmentShader: `varying vec2 vU;varying float vA,vD;varying vec3 vR;uniform float uZ,uSt;uniform vec2 uS;${RAUBILD}${LUFT}void main(){float x=vU.x;float s=rau(vec2(x*7.+vA*50.,uZ*.35+vA*9.))*.6+rau(vec2(x*17.+vA*90.,uZ*.6))*.4;float a=smoothstep(.38,.8,s)*sin(x*3.1416)*smoothstep(0.,.55,vU.y)*(.5+.5*sin(uZ*.3+vA*40.))*exp(-vD/uS.y*.16)*smoothstep(.25,.9,vD/uS.y);gl_FragColor=vec4(mix(uNb,vec3(1.),.3)*a*uSt,1.);}`,
@@ -312,7 +318,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62
         g = R * (innen ? 0.16 + rnd() * 0.16 : 0.32 + rnd() * 0.5 + u * 0.35);
       if (imBlick(x, z, g * 0.8)) continue;
       if (st.some(b => Math.hypot(b.x - x, b.z - z) < (b.g + g) * 0.55)) continue;
-      if (W.art === 'hang' && this.hoehe(x, z) < -this.S * 0.35) continue;
+      if (W.art === 'hang' && this.hoehe(x, z) < -this.T * 0.35) continue;
       const y = this.hoehe(x, z),
         hy = g * hoch * (0.75 + rnd() * 0.6) * (innen ? 0.8 : 1),
         gier = rnd() * 6.28,
@@ -397,7 +403,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62
           if (ort === 'riff' && (r < R * 0.8 || fl < 0.55)) continue;
           if (ort === 'rand' && fl < 0.44) continue;
           y = this.hoehe(x, z);
-          if (y > this.S * 0.86) continue;
+          if (y > this.T * 0.86) continue;
           if (gr > R * 0.1 && r < R * 0.9 && art !== 'seegras') continue;
         }
         // Tang wächst bis dicht unter die Oberfläche
@@ -484,7 +490,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62
         B = this.hoehe(x + achse.x * l * 0.45, z + achse.z * l * 0.45),
         q = new THREE.Quaternion().setFromUnitVectors(achse, achse.clone().setY((B - A) / (l * 0.9)).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(auf, yaw)),
         o = new V(p.x, 0, p.z).multiplyScalar(sk).applyQuaternion(q),
-        y = Math.min(Math.max((A + B) / 2, this.hoehe(x, z)), this.S * 0.45);
+        y = Math.min(Math.max((A + B) / 2, this.hoehe(x, z)), this.T * 0.45);
       (teile[id] ||= []).push(new THREE.Matrix4().compose(new V(x - o.x, y - p.h * sk * 0.22 - o.y, z - o.z), q, new V(sk, sk, sk)));
       if (id === 'stamm' && r < R * 1.2) for (const t of [-0.35, 0, 0.35]) this.hindernisse.push({ x: x + achse.x * l * t, z: z + achse.z * l * t, r: l * 0.12, h: y + p.h * sk * 0.8 });
     }
@@ -496,8 +502,8 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62
           x = Math.sin(w) * r,
           z = Math.cos(w) * r;
         if (z > 0 && Math.abs(Math.atan2(x, z)) < 0.6) continue;
-        const s = (this.S * (2.6 + rnd() * 1.6)) / mod[id].h;
-        setz(id, x, this.hoehe(x, z) - this.S * 0.05, z, s, E.set((rnd() - 0.5) * 0.12, rnd() * 6, (rnd() - 0.5) * 0.12).clone(), s * (id === 'schachtelhalm' ? 0.6 : 1));
+        const s = (this.T * (2.6 + rnd() * 1.6)) / mod[id].h;
+        setz(id, x, this.hoehe(x, z) - this.T * 0.05, z, s, E.set((rnd() - 0.5) * 0.12, rnd() * 6, (rnd() - 0.5) * 0.12).clone(), s * (id === 'schachtelhalm' ? 0.6 : 1));
       }
     }
     for (let i = 0; i < 90 * (W.laub || 0); i++) {
@@ -651,7 +657,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62
           z.x += Math.sin(t * 0.6 + f.k) * f.s * 0.5;
           z.z += Math.cos(t * 0.5 + f.k * 2) * f.s * 0.5;
           const b = this.hoehe(z.x, z.z);
-          z.y = Math.max(b + f.s * 0.6, mix(b, this.S, g.y) + (S.weit ? f.o.y * S.weit : 0) + Math.sin(t * 0.35 + f.k) * f.s * 0.6 + (S.art === 'qualle' ? Math.sin(t * 0.12 + f.k) * R * 0.12 : 0));
+          z.y = Math.max(b + f.s * 0.6, mix(b, this.T, g.y) + (S.weit ? f.o.y * S.weit : 0) + Math.sin(t * 0.35 + f.k) * f.s * 0.6 + (S.art === 'qualle' ? Math.sin(t * 0.12 + f.k) * R * 0.12 : 0));
           z.y = Math.min(z.y, this.S - f.s * 0.5);
           // Vor großen Tieren stiebt der Schwarm auseinander
           a.set(0, 0, 0);
@@ -725,7 +731,7 @@ gl_FragColor=vec4(mix(meerFarbe(r),min(f,1.15),exp(-dot(uNe.xyz,vec3(.33))*d*.62
   }
   guete(s) {
     this.stufe = s;
-    const f = [1, 0.75, 0.5, 0.32][s];
+    const f = [1, 0.75, 0.5, 0.32, 0.32][s];
     this.klein.traverse(o => {
       if (o.isInstancedMesh && o.userData.alle) o.count = Math.ceil(o.userData.alle * f);
     });

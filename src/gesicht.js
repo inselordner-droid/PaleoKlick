@@ -2,6 +2,8 @@
 // Die Modelle haben dafür keine Knochen. Deshalb rechnet die Grafikkarte es auf der fertigen Haut aus.
 import * as THREE from 'three';
 import { AUGEN, KIEFER } from './daten/augen.js';
+import { TIER } from './daten/tiere.js';
+import { schuppenBild, hautArt } from './haut.js';
 
 const KOPF = `
 uniform mat4 uRuhe;
@@ -57,7 +59,11 @@ uniform vec3 uAuge2;
 uniform vec3 uLidFarbe;
 uniform float uLid;
 uniform vec2 uBlick;
-varying vec3 vRuhe;`;
+uniform sampler2D uSchuppen;
+uniform vec4 uHaut;
+varying vec3 vRuhe;
+float hautH = .5;
+vec3 hautN = vec3(0.);`;
 
 const BLICK = `
 vec3 zumAuge = vRuhe - uAuge.xyz, zumZweiten = vRuhe - uAuge2;
@@ -81,6 +87,36 @@ if (imAuge < 1.35) {
   float lid = smoothstep(-.06, .06, kante) * smoothstep(1.35, 1.1, imAuge) * step(.02, uLid);
   vec3 haut = uLidFarbe * (.82 + .25 * lage.y) * mix(.45, 1., smoothstep(.0, .3, kante));
   diffuseColor.rgb = mix(diffuseColor.rgb, haut, lid);
+}
+// Feine Schuppen und Hautfalten, die kein Bild so scharf zeigen könnte: von drei Seiten auf die ruhende Haut gelegt
+if (uHaut.y > 0. && imAuge > 1.2) {
+  vec3 gn = normalize(cross(dFdx(vRuhe), dFdy(vRuhe))), g = pow(abs(gn), vec3(4.));
+  g /= g.x + g.y + g.z;
+  vec3 q = vRuhe * uHaut.x;
+  vec3 a = texture2D(uSchuppen, q.zy).xyz, b = texture2D(uSchuppen, q.xz).xyz, c = texture2D(uSchuppen, q.xy).xyz;
+  vec3 A = texture2D(uSchuppen, q.zy * .31).xyz, B = texture2D(uSchuppen, q.xz * .31).xyz, C = texture2D(uSchuppen, q.xy * .31).xyz;
+  a = mix(a, A, .4); b = mix(b, B, .4); c = mix(c, C, .4);
+  hautH = a.z * g.x + b.z * g.y + c.z * g.z;
+  a = a * 2. - 1.; b = b * 2. - 1.; c = c * 2. - 1.;
+  hautN = (vec3(0., a.y, a.x) * g.x + vec3(b.x, 0., b.y) * g.y + vec3(c.x, c.y, 0.) * g.z) * uHaut.y;
+  diffuseColor.rgb *= mix(1., .62 + .62 * hautH, min(uHaut.y, 1.));
+}`;
+// Die Schuppen kippen die Fläche im Raum des ruhenden Tiers; über die Bildableitungen kommen sie in den Blickraum
+const POREN = `#include <normal_fragment_maps>
+if (uHaut.y > 0.) {
+  vec3 px = dFdx(vRuhe), py = dFdy(vRuhe), vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), n = cross(px, py);
+  float nn = max(dot(n, n), 1e-20);
+  vec3 h = vx * dot(cross(hautN, py), n) / nn + vy * dot(cross(px, hautN), n) / nn;
+  h -= normal * dot(h, normal);
+  normal = normalize(normal + h * length(px) / max(length(vx), 1e-9));
+}`;
+// Streiflicht: Haut lässt am Rand etwas Licht durch und glänzt auf den Schuppenrücken
+const GLANZ = `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor + (.5 - hautH) * uHaut.z, .28, 1.);`;
+const RAND = `#include <lights_fragment_end>
+{
+  float r = pow(1. - max(dot(normal, normalize(vViewPosition)), 0.), 3.);
+  reflectedLight.indirectDiffuse += reflectedLight.indirectDiffuse * r * uHaut.w + reflectedLight.directDiffuse * r * uHaut.w * .4;
 }`;
 
 // Kehle: unter dem Kopfgelenk, vorn am Hals
@@ -138,6 +174,8 @@ export function gibGesicht(szene, id, original) {
     uFalte: { value: 0 },
     uFrei: { value: beinBreite(original) }, // so weit außen beginnt die Flughaut, Beine bleiben unberührt
     uArm: { value: (original.userData.arm ||= armPunkte(original)) },
+    uSchuppen: { value: schuppenBild() },
+    uHaut: { value: hautArt(TIER[id], original) },
     uLid: { value: 0 },
     uBlick: { value: new THREE.Vector2() },
   };
@@ -162,7 +200,10 @@ export function gibGesicht(szene, id, original) {
         .replace('#include <project_vertex>', BODEN);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>' + AUGE)
-        .replace('#include <map_fragment>', BLICK);
+        .replace('#include <map_fragment>', BLICK)
+        .replace('#include <normal_fragment_maps>', POREN)
+        .replace('#include <roughnessmap_fragment>', GLANZ)
+        .replace('#include <lights_fragment_end>', RAND);
     };
     m.customProgramCacheKey = () => 'tier';
   });

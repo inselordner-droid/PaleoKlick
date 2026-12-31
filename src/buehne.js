@@ -13,15 +13,17 @@ import { ortFuer } from './daten/orte.js';
 import { baueKern } from './kern.js';
 import { wind } from './natur.js';
 import { starteAR } from './ar.js';
+import { Bild } from './bild.js';
 import { spiel, ruf } from './klang.js';
 const V = THREE.Vector3,
   PI = Math.PI;
 // Ruckelt es, geht die Bühne von selbst eine Stufe herunter: erst feine Bildpunkte, dann Schatten
 export const STUFEN = [
-  { dichte: 2, schatten: 2048, jedes: 1 },
-  { dichte: 1.5, schatten: 1024, jedes: 1 },
-  { dichte: 1.25, schatten: 1024, jedes: 2 },
-  { dichte: 1, schatten: 512, jedes: 3 },
+  { dichte: 2, schatten: 4096, jedes: 1, bild: 3 },
+  { dichte: 1.5, schatten: 2048, jedes: 1, bild: 3 },
+  { dichte: 1.25, schatten: 1024, jedes: 2, bild: 2 },
+  { dichte: 1, schatten: 1024, jedes: 2, bild: 1 },
+  { dichte: 1, schatten: 512, jedes: 3, bild: 0 },
 ];
 export class Buehne {
   constructor(cv, hoer) {
@@ -35,7 +37,7 @@ export class Buehne {
     this.richteRenderer(r);
     this.sonne = new THREE.DirectionalLight(0xfff1d6, 2.6);
     this.sonne.castShadow = true;
-    this.sonne.shadow.mapSize.set(2048, 2048);
+    this.sonne.shadow.mapSize.set(STUFEN[0].schatten, STUFEN[0].schatten);
     this.sonne.shadow.bias = -0.0004;
     this.himmel = new THREE.HemisphereLight(0xdfeaff, 0x8a7a5c, 0.9);
     this.szene.add(this.sonne, this.sonne.target, this.himmel);
@@ -107,6 +109,7 @@ export class Buehne {
   }
   leer() {
     this.modus = null;
+    this.bild?.weg();
     cancelAnimationFrame(this._raf);
     if (this.holo) this.raeumeHolo(this.holo);
     this.welt?.ende();
@@ -143,10 +146,26 @@ export class Buehne {
       sm.autoUpdate = k === 1;
       if (k > 1 && nr++ % k === 0) sm.needsUpdate = true;
       this.umgebung?.spiegle?.(this.renderer, this.szene, this.kamera);
-      this.renderer.render(this.szene, this.kamera);
+      this.male();
       this.pruefeTempo(dt);
     };
     f();
+  }
+  // Ein Bild der Welt: mit Nachbearbeitung wie bei einem Foto, solange das Gerät schnell genug ist
+  male() {
+    const u = this.umgebung,
+      w = this.welt,
+      b = STUFEN[this.guete].bild;
+    if (this.modus !== 'welt' || !w || !u || !b) {
+      this.renderer.setRenderTarget(null);
+      return this.renderer.render(this.szene, this.kamera);
+    }
+    const ws = w.raum === 'wasser';
+    (this.bild ||= new Bild()).zeichne(
+      this.renderer, this.szene, this.kamera, b,
+      { R: w.R, fern: this.o.sd, sonne: u.sonne, farbe: u.licht?.farbe ?? 0xffffff, wasser: ws, blende: (ws ? 0.45 : 0.5) * mix(1, 0.6, weich(3, 25, w.R)) },
+      this.t
+    );
   }
   pruefeTempo(dt) {
     const m = this.mess;
@@ -436,7 +455,7 @@ export class Buehne {
     if (u) s.position.copy(u.sonne).multiplyScalar(w * 2.6);
     else s.position.set(w * 0.9, w * 1.9, w * 1.1);
     s.intensity = u ? u.licht.staerke : 2.6;
-    this.himmel.intensity = u ? (wasser ? 1.15 : 0.55) : 0.9;
+    this.himmel.intensity = u ? (wasser ? mix(1.15, 2.1, this.umgebung.tief || 0) : 0.55) : 0.9;
     s.target.position.set(0, 0, 0);
     if (this.ar) {
       s.position.add(this.wurzel.position);
@@ -456,6 +475,7 @@ export class Buehne {
       s.color.set(u.licht.farbe);
       this.himmel.color.set(u.licht.oben).lerp(new THREE.Color(0xfff4e4), 0.45);
       this.himmel.groundColor.set(u.licht.unten);
+      if (u.tief) this.himmel.groundColor.lerp(new THREE.Color(0x9fc4d4), u.tief * 0.7); // im tiefen Blau kommt Licht von allen Seiten
     }
   }
   vergleich(klein) {
@@ -681,6 +701,7 @@ export class Buehne {
     else w.gelaende = u;
     {
       if (!wasser) w.stelleAuf();
+      w.entwirre();
       u.guete(this.guete);
       const pm = new THREE.PMREMGenerator(this.renderer);
       this.eigenesLicht = u.himmelslicht(pm);
@@ -794,6 +815,7 @@ export class Buehne {
     const u = this.umgebung;
     cancelAnimationFrame(this._raf);
     this.ar = { art, laedt: 1 };
+    this.bild?.weg();
     u.kulisse.visible = false;
     u.luftAus?.();
     this.szene.environment = this.umgFuer.get(this.renderer);

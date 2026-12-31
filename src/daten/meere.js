@@ -1,6 +1,7 @@
 // Unterwasserwelten nach den Bildern der Erdzeitalter: riff.webp (helles, türkises Flachmeer mit Röhren und rosa Krusten),
 // meer.webp (offenes Blau unter bewegter Oberfläche), sumpf.webp und flussufer.webp (trübes Süßwasser).
 // wasser: [nach oben, waagerecht, in die Tiefe] · sicht: wie weit man sieht (in R), rot verschwindet zuerst · sonne: [Richtung, Höhe, Farbe, Stärke]
+// tiefe: Wasserspiegel so hoch über dem Grund (in R); ab 2 sieht man ihn nur noch als Schimmer, und das Licht wird blauer und schwächer
 // art: riff | hang | becken | ebene · stoecke = Felsblöcke · bau = [Baustein, Anzahl, Größe in R von, bis, höchstens Meter, Ort, Farben]
 // Ort: riff = auf und an den Blöcken, sand = freie Fläche, rand = außerhalb der Spielfläche, wiese = in Flecken · leben = [Art, Anzahl, Größe in Metern, Farbe]
 const CREME = [0xcdbb98, 0xb8a585, 0xd8c8a8],
@@ -29,7 +30,7 @@ export const MEERE = {
   devonriff: {
     sonne: [-30, 58, 0xf2fff6, 3],
     wasser: [0xa6dcd8, 0x4c9599, 0x174a58],
-    sicht: 3.3, art: 'riff', netz: 0.9,
+    tiefe: 2.7, sicht: 3.3, art: 'riff', netz: 0.4,
     boden: { bild: 'sand', sand: 0xc4b394, schlick: 0x8d8468, kruste: 0xa7977e, kruste2: 0xa0747a },
     stoecke: [24, 1], fleck: [0xa06a74, 0xc9b58e],
     bau: [
@@ -93,7 +94,7 @@ export const MEERE = {
   muschelkalk: {
     sonne: [30, 64, 0xf8fff2, 3.2],
     wasser: [0xb4ebe4, 0x55aeb2, 0x1b5f72],
-    sicht: 3.7, art: 'riff', netz: 1,
+    tiefe: 2.6, sicht: 3.7, art: 'riff', netz: 0.45,
     boden: { bild: 'sand', sand: 0xd6c8a6, schlick: 0xa89c7c, kruste: 0xb3a68c, kruste2: 0xa57e80 },
     stoecke: [18, 0.8], fleck: [0xa87a80, 0xd0c09a],
     bau: [
@@ -111,7 +112,7 @@ export const MEERE = {
   jurameer: {
     sonne: [-28, 60, 0xe6fbff, 3.1],
     wasser: [0x8fd8ec, 0x2f8dac, 0x0c3c5c],
-    sicht: 3.8, art: 'riff', netz: 0.9,
+    tiefe: 2.8, sicht: 3.8, art: 'riff', netz: 0.35,
     boden: { bild: 'sand', sand: 0xbfb294, schlick: 0x8a846e, kruste: 0xa3977f, kruste2: 0x996d78 },
     stoecke: [26, 1.15], fleck: [0xa0687a, 0xc8b48e],
     bau: [
@@ -129,14 +130,14 @@ export const MEERE = {
   },
   // Jura, ganz nah am Schwammriff: Größe eines Ammoniten
   ammonitenriff: {
-    wie: 'jurameer', sicht: 3.4, stoecke: [30, 1.2],
+    wie: 'jurameer', tiefe: 0, netz: 0.9, sicht: 3.4, stoecke: [30, 1.2],
     leben: [['schwarm', 40, 0.07, 0x9cb6c4, { hoch: 0.3, dick: 0.15 }], ['kringel', 6, 0.09, 0xc48e5e], ['pfeil', 6, 0.16, 0xc9a090]],
   },
   // Kreide: Rudistenriff im warmen Flachmeer
   kreidemeer: {
     sonne: [32, 64, 0xf4fff8, 3.3],
     wasser: [0x98e2ee, 0x2a93b2, 0x0b4a6c],
-    sicht: 4.8, art: 'hang', netz: 1,
+    tiefe: 2.6, sicht: 4.8, art: 'hang', netz: 0.4,
     boden: { bild: 'sand', sand: 0xdccfb0, schlick: 0xb0a58a, kruste: 0xb5a88e, kruste2: 0xb07f84 },
     stoecke: [24, 1], fleck: [0xb0707c, 0xd4c19a],
     bau: [
@@ -156,7 +157,7 @@ export const MEERE = {
   kreidesee: {
     sonne: [30, 62, 0xfffbd8, 3.1],
     wasser: [0xd2e6a0, 0x6f9a55, 0x274a2c],
-    sicht: 2.8, art: 'becken', netz: 0.85, suess: 1,
+    tiefe: 1.5, sicht: 2.8, art: 'becken', netz: 0.5, suess: 1,
     boden: { bild: 'sand', sand: 0x9c8a5e, schlick: 0x5f6236, kruste: 0x74745a, kruste2: 0x5a702f },
     stoecke: [13, 0.65], fleck: [0x57752e, 0x7f7c50],
     bau: [
@@ -192,7 +193,7 @@ export const MEERE = {
   tangwald: {
     sonne: [24, 60, 0xe4faff, 3.2],
     wasser: [0x86dcea, 0x1583a4, 0x05324f],
-    sicht: 3.9, art: 'hang', netz: 0.9,
+    tiefe: 2.8, sicht: 3.9, art: 'hang', netz: 0.3,
     boden: { bild: 'sand', sand: 0xb7aa8c, schlick: 0x827c66, kruste: 0x8e8672, kruste2: 0x8c6070 },
     stoecke: [28, 1.2], fleck: [0x94586c, 0xb8a47c],
     bau: [

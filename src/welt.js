@@ -5,7 +5,8 @@ import { tierModell, raeumeTier } from './laden.js';
 import { TIER, jagt } from './daten/tiere.js';
 import { spiel, ruf } from './klang.js';
 import { Partikel } from './partikel.js';
-import { waehle, tue, tueWasser, rupfe, deckung, springt, versteckt, bodennah, weicheAus, klemme } from './verhalten.js';
+import { waehle, tue, tueWasser, rupfe, deckung, springt, versteckt, bodennah, weicheAus } from './verhalten.js';
+import { trenne, vorsicht, lies, paar, ragt } from './koerper.js';
 import { Kleintiere } from './kleintiere.js';
 import { futterModell, speerModell, ladeFutter, futterMass } from './futter.js';
 const V = THREE.Vector3,
@@ -455,7 +456,7 @@ class Wesen {
       a.art === 'flug'
     )
       L.push(['putzen', 3.2, 4]);
-    if (!vier && a.masse > 300) L.push(['kratzen', 2.2, 2]);
+    if (!vier && a.masse < 60 && !['flug', 'vogel'].includes(a.art)) L.push(['kratzen', 2.2, 2]); // mit dem Hinterfuß am Kopf: nur kleine, gelenkige Tiere
     if (vier && (a.horn || a.hieb)) L.push(['scharren', 2.4, 3]);
     if (a.riese && vier && !a.horn) L.push(['aufrichten', 5.5, 2]);
     L.push(['ruf', 2, 2]);
@@ -684,18 +685,7 @@ class Wesen {
       dx = t2.set(ziel.x - this.pos.x, 0, ziel.z - this.pos.z),
       d = dx.length();
     if (d > 1e-4) dx.divideScalar(d);
-    for (const o of W.wesen) {
-      if (o === this || o === this.opfer || (o.art.raum === 'luft' && o.luft > 0.5)) continue;
-      const ex = this.pos.x - o.pos.x,
-        ez = this.pos.z - o.pos.z,
-        e = Math.hypot(ex, ez) || 0.01,
-        m = (this.r + o.r) * 1.25;
-      if (e < m) {
-        const k = ((m - e) / m) * 2.4 * kl(o.art.masse / (a_(this) + 1), 0.3, 1.6);
-        dx.x += (ex / e) * k;
-        dx.z += (ez / e) * k;
-      }
-    }
+    tempo *= vorsicht(this, dx);
     for (const h of W.hindernisse) {
       if (h.h < this.bw.H * this.s * 0.12) continue;
       const ex = this.pos.x - h.x,
@@ -765,72 +755,6 @@ class Wesen {
     this.pos.z += Math.cos(this.gier) * this.v * dt;
     this.pos.addScaledVector(this.schub, dt * 2.6);
     this.schub.multiplyScalar(Math.exp(-2.6 * dt));
-    if (this.art.raum === 'wasser' || !this.amBoden) return;
-    this.stossAb();
-    for (const o of this.welt.wesen) {
-      if (o === this || !o.amBoden) continue;
-      const ex = this.pos.x - o.pos.x,
-        ez = this.pos.z - o.pos.z,
-        e = Math.hypot(ex, ez) || 0.01,
-        m = (weite(this, o.pos) + weite(o, this.pos)) * 0.72;
-      if (e < m) {
-        const k = Math.min((m - e) * (o.art.masse / (o.art.masse + this.art.masse)) * Math.min(1, dt * 6), this.vg * 0.8 * dt); // ausweichen, nicht rutschen
-        this.pos.x += (ex / e) * k;
-        this.pos.z += (ez / e) * k;
-      }
-      this.kopfFrei(o, dt);
-    }
-  }
-
-  // Der Kopf bleibt vor der Haut des anderen, statt in den Körper zu tauchen
-  kopfFrei(o, dt) {
-    if (Math.hypot(this.pos.x - o.pos.x, this.pos.z - o.pos.z) > this.maulZ * 1.3 + o.L * 0.6) return;
-    const S = Math.sin(o.gier),
-      C = Math.cos(o.gier),
-      dick = o.L * (o.art.art === 'mensch' ? 0.12 : 0.105);
-    for (const p of [this.bw.maulPos, this.bw.kopfPos]) {
-      const x = p.x * this.s - o.pos.x,
-        z = p.z * this.s - o.pos.z;
-      if (p.y * this.s > o.bw.H * o.s * 1.5) continue;
-      const l = kl(x * S + z * C, -0.24 * o.L, 0.24 * o.L),
-        ex = x - S * l,
-        ez = z - C * l,
-        e = Math.hypot(ex, ez),
-        t = dick - e;
-      if (t <= 0) continue;
-      const wx = this.pos.x - o.pos.x,
-        wz = this.pos.z - o.pos.z,
-        w = Math.hypot(wx, wz) || 0.01,
-        k = Math.min(t * Math.min(1, dt * 12), Math.max(this.vg, this.v * 0.6) * dt),
-        ich = mix(0.35, 0.9, o.art.masse / (o.art.masse + this.art.masse));
-      this.pos.x += (wx / w) * k * ich;
-      this.pos.z += (wz / w) * k * ich;
-      o.pos.x -= (wx / w) * k * (1 - ich);
-      o.pos.z -= (wz / w) * k * (1 - ich);
-    }
-  }
-  stossAb() {
-    // Felsen, Stämme und Bäume sind fest: Brust, Bauch und Hüfte dürfen nicht hinein
-    const S = Math.sin(this.gier),
-      C = Math.cos(this.gier),
-      b = this.L * (this.art.art === 'mensch' ? 0.16 : 0.075);
-    for (const h of this.welt.hindernisse) {
-      if (h.h < this.bw.H * this.s * 0.12 || (this.sprung && h.h < this.h * 0.75)) continue;
-      if (Math.hypot(h.x - this.pos.x, h.z - this.pos.z) > h.r + this.L * 0.6) continue;
-      for (const l of [0.24, 0.1, -0.05, -0.2]) {
-        const px = this.pos.x + S * l * this.L,
-          pz = this.pos.z + C * l * this.L,
-          ex = px - h.x,
-          ez = pz - h.z,
-          e = Math.hypot(ex, ez) || 0.01,
-          t = h.r + b - e;
-        if (t > 0) {
-          this.pos.x += (ex / e) * t;
-          this.pos.z += (ez / e) * t;
-          if (l > 0.05) this.v *= 0.9;
-        }
-      }
-    }
   }
 
   fressen(dt, y0) {
@@ -1514,13 +1438,7 @@ class Wesen {
     if (this.boden) dx.y = 0;
     const d = dx.length() || 0.01;
     dx.divideScalar(d);
-    for (const o of W.wesen) {
-      if (o === this || o === this.opfer) continue;
-      const e = t3.copy(this.pos).sub(o.pos),
-        l = e.length() || 0.01,
-        m = (this.r + o.r) * 1.35;
-      if (l < m) dx.addScaledVector(e, ((m - l) / m / l) * 2.2);
-    }
+    v *= vorsicht(this, dx);
     const rr = Math.hypot(this.pos.x, this.pos.z);
     if (rr > W.R * 0.85) {
       const k = weich(W.R * 0.85, W.R * 1.05, rr) * 3;
@@ -1539,7 +1457,7 @@ class Wesen {
     {
       const M = W.meer,
         g = M ? M.hoehe(this.pos.x, this.pos.z) + this.L * (bodennah(a) ? 0.035 : 0.09) : 0.02 * W.H,
-        o = M && M.decke < 1e8 ? M.S - this.L * (this.oben_ ? 0.05 : 0.13) : W.H - this.L * 0.12;
+        o = M && M.decke < 1e8 && !M.W.tiefe ? M.S - this.L * (this.oben_ ? 0.05 : 0.13) : (M?.T || W.H) - this.L * 0.12;
       if (this.boden) this.pos.y = 0;
       else {
         this.pos.y = Math.min(this.pos.y + this.vy * dt, o);
@@ -1548,7 +1466,6 @@ class Wesen {
           this.vy = Math.max(this.vy, 0);
         }
       }
-      klemme(this);
     }
     z.neig = this.boden ? 0 : kl(Math.atan2(this.vy, Math.max(this.v, 0.05)), -0.65, 0.65) * (rueck ? -1 : 1);
     if (rueck) this.v *= -1;
@@ -1670,6 +1587,18 @@ export class Welt {
         }
     }
     for (const w of this.wesen) if (w.mutter) w.setzen((w.herde() || w.mutter.pos).clone(), w.mutter.gier + zuf(-0.5, 0.5));
+  }
+  get koerper() {
+    return { lies, paar, ragt }; // für die Prüfungen in tests/
+  }
+  // Beim Aufstellen steht niemand in einem anderen, in einem Baum oder im Fels
+  entwirre() {
+    for (const w of this.wesen) w.bw.update(1 / 60, w.z);
+    for (let i = 0; i < 90; i++) trenne(this, 0, true);
+    for (const w of this.wesen) {
+      w.bw.setze(t1.copy(w.pos).setY(0).divideScalar(w.s), w.gier);
+      w.stelle(0);
+    }
   }
   seite(p) {
     return kl(t1.copy(p).sub(this.ohr).normalize().dot(this.ohrR), -1, 1) * 0.7;
@@ -1828,6 +1757,7 @@ export class Welt {
         f();
       }
     for (const w of this.wesen) w.update(dt);
+    trenne(this, dt);
     this.kleintiere?.update(dt);
     for (const f of this.futter) {
       if (!f.liegt) {

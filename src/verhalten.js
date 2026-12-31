@@ -285,7 +285,7 @@ function waehleWasser(w) {
     a = w.art,
     u = Math.random();
   if (!M) return null;
-  if (atmet(a)) {
+  if (atmet(a) && !M.W.tiefe) {
     w.puste_ = (w.puste_ ?? zuf(0.3, 0.8)) + 0.17;
     if (w.puste_ > 1 && !w.jung) {
       w.puste_ = 0;
@@ -438,23 +438,5 @@ export function weicheAus(w, dx) {
     dx.x += ((ex / e) * 0.8 - (ez / e) * s * 0.8) * k;
     dx.z += ((ez / e) * 0.8 + (ex / e) * s * 0.8) * k;
     dx.y += k * 0.35;
-  }
-}
-export function klemme(w) {
-  const W = w.welt,
-    M = W.meer;
-  if (!M) return;
-  for (const h of W.hindernisse) {
-    if (w.pos.y > h.h + w.L * 0.05) continue;
-    for (const q of [0.28, 0, -0.25]) {
-      const ex = w.pos.x + Math.sin(w.gier) * q * w.L - h.x,
-        ez = w.pos.z + Math.cos(w.gier) * q * w.L - h.z,
-        e = Math.hypot(ex, ez) || 0.01,
-        t = h.r + w.L * 0.07 - e;
-      if (t > 0) {
-        w.pos.x += (ex / e) * t * 0.25;
-        w.pos.z += (ez / e) * t * 0.25;
-      }
-    }
   }
 }
