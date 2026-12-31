@@ -70,6 +70,7 @@ Skelette, Bewegungen, Größen und Texturgrößen wurden für PaleoKlick neu ang
 | Plattenmodelle | [GPlates](https://www.gplates.org) | EarthByte |  |
 | Farben der Zeitalter | [International Chronostratigraphic Chart](https://stratigraphy.org/chart) | International Commission on Stratigraphy |  |
 | Geräusche und Vorlesestimme | [mit KI erzeugt](https://elevenlabs.io) | ElevenLabs |  |
+| Weltall | [Solar Textures](https://www.solarsystemscope.com/textures/) (Mond, Sonne, Planeten, Sterne, Milchstraße, Wolken) | Solar System Scope | CC BY 4.0 |
 | Schrift | [Gabarito](lizenzen/schrift-gabarito.txt) | The Gabarito Project Authors | OFL |
 | Schrift | [Sora](lizenzen/schrift-sora.txt) | The Sora Project Authors | OFL |
 | 3D | [three.js](lizenzen/three.txt) | three.js authors | MIT |

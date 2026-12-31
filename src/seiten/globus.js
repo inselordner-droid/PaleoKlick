@@ -2,6 +2,7 @@
 import { I } from '../symbole.js';
 import * as K from '../klang.js';
 import { $, $$, app, S, Z, ZEIT, SCHICHT, weltbild, inZeit, zahl, kopf, tonKnopf, vorlesen, still, wechsel, beiWechsel } from './gemein.js';
+import { Weltall } from '../weltall.js';
 import { geh } from './wege.js';
 import { zeigeTier } from './tier.js';
 import { zeigeWahl } from './wahl.js';
@@ -13,6 +14,7 @@ import { A, MAX, nass, setzeOrt, schalte, starte, speichere, zeigeWelten, beiAus
 
 const Kugel = window.KontinentGlobus;
 export let globus;
+let all;
 let marken = [],
   offen = null,
   flug = null,
@@ -27,6 +29,7 @@ export function baueGlobus() {
     'beforeend',
     `<main class="seite" id="p-globus">
       <div class="welt" id="weltbild"></div>
+      <canvas id="all" aria-hidden="true"></canvas>
       <header class="oben">
         <h1 class="marke"><button id="heim" aria-label="PaleoKlick, zum Startbildschirm"><i></i><b></b></button></h1>
         <span class="luecke"></span>
@@ -35,6 +38,7 @@ export function baueGlobus() {
       </header>
       <section class="kugel">
         <canvas id="globus" aria-label="Weltkugel zum Drehen"></canvas>
+        <canvas id="mond" aria-hidden="true"></canvas>
         <svg id="faeden" aria-hidden="true"></svg>
         <div id="marken"></div>
       </section>
@@ -62,7 +66,8 @@ export function baueGlobus() {
       </footer>
     </main>`
   );
-  globus = new Kugel($('#globus'), { zeit: Z(S.era).zeit, auto: true, lon: -60, pitch: 20 });
+  globus = new Kugel($('#globus'), { zeit: Z(S.era).zeit, auto: true, lon: -60, pitch: 20, wolken: 'assets/weltall/wolken.webp' });
+  all = new Weltall($('#all'), $('#mond'));
   baueKern();
   $('#zuwahl').onclick = () => zeigeWahl();
   $('#g-sichern').onclick = () => speichere();
@@ -79,7 +84,10 @@ export function baueGlobus() {
   gaeste();
   $('#zeitlesen').onclick = e => vorlesen(e.currentTarget, Z(S.era).text, `assets/klang/sprache/${S.era}.mp3`);
   $('#globus').addEventListener('pointerdown', () => oeffne(null));
-  beiWechsel.push(neu => (globus.pausiert = neu !== 'globus'));
+  beiWechsel.push(neu => {
+    globus.pausiert = neu !== 'globus';
+    if (globus.pausiert) all.ruhe();
+  });
   requestAnimationFrame(markenBild);
 }
 
@@ -219,6 +227,8 @@ function markenBild(now) {
     cy = box.top - feld.top + box.height / 2,
     g = parseFloat(getComputedStyle($('#marken')).getPropertyValue('--g')) || 56,
     sicht = [];
+  all.zeichne(now, box.left + box.width / 2, box.top + box.height / 2, R, feld);
+  if (all.licht) globus.sonne = all.licht;
   for (const m of marken) {
     const q = Kugel.sicht(globus, Kugel.punkt(m.o, globus.T));
     m.ax = cx + q[0] * R;

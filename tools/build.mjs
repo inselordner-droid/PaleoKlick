@@ -29,7 +29,7 @@ const F = ['index.html', 'manifest.webmanifest', 'app/app.css', 'app/main.js', .
 const summe = d => createHash('sha1').update(d).digest('hex').slice(0, 10),
   D = Object.fromEntries(F.map(f => [f, summe(fs.readFileSync(f))])),
   v = summe(JSON.stringify(D));
-const kern = F.filter(f => /^(index\.html|manifest|app\/|assets\/fonts\/|assets\/bilder\/|icons\/icon-(32|180|192))/.test(f));
+const kern = F.filter(f => /^(index\.html|manifest|app\/|assets\/fonts\/|assets\/bilder\/|assets\/weltall\/|icons\/icon-(32|180|192))/.test(f));
 fs.writeFileSync(
   'sw.js',
   fs

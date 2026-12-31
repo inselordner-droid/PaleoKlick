@@ -209,12 +209,14 @@ void main(){
   gl_FragColor=vec4(clamp(f,0.,1.),1.);
 }`;
 const FS_WOLKEN=`${KOPF}${RAND}${RAUSCHEN}
-varying vec2 c; uniform mat3 sicht; uniform float zeit, menge;
+varying vec2 c; uniform mat3 sicht; uniform sampler2D karte; uniform float zeit, menge, echt;
 vec3 wirbel(vec3 p, vec3 m, float k, float eng){ float d=dot(p-m,p-m)*eng, a=k*exp(-d); return mix(m*dot(m,p),p,cos(a))+cross(m,p)*sin(a); }
 void main(){
   vec2 q=c/RAND; float r2=dot(q,q); if(r2>1.03){ gl_FragColor=vec4(0.); return; }
   q*=min(1.,.999/sqrt(max(r2,.0001))); vec3 p=vec3(q,sqrt(max(0.,1.-dot(q,q))))*sicht;
   float breite=abs(p.z), a=zeit*.0035; p=vec3(p.x*cos(a)+p.y*sin(a),p.y*cos(a)-p.x*sin(a),p.z);
+  if(echt>.5){ vec2 u=vec2(atan(p.y,p.x)/6.28318531+.5,.5-asin(clamp(p.z,-1.,1.))/3.14159265); float k=texture2D(karte,u).r*(1.-smoothstep(.86,.95,-p.z)*.8), f=fbm3(p*34.);
+    k=clamp(k*(1.+(f-.5)*.5),0.,1.); gl_FragColor=vec4(smoothstep(.10-menge,.92-menge,k)*.95,smoothstep(.3,.9,k),0.,1.); return; }
   p=wirbel(p,vec3(.51,-.51,.69),2.5,22.); p=wirbel(p,vec3(-.62,-.41,.67),2.2,26.); p=wirbel(p,vec3(-.30,.72,-.62),-2.4,20.);
   p=wirbel(p,vec3(.75,.24,-.62),-2.3,26.); p=wirbel(p,vec3(.12,-.93,.34),2.6,60.); p=wirbel(p,vec3(.05,.80,.60),3.,30.);
   vec3 s=p*vec3(1.,1.,1.9)+zeit*.0012;
@@ -227,9 +229,9 @@ void main(){
   gl_FragColor=vec4(dichte*(.72+.5*(f-.3)),smoothstep(.5,.8,f)*dichte,0.,1.);
 }`;
 const FS_ERDE=`${KOPF}${RAND}${RAUSCHEN}
-varying vec2 c; uniform sampler2D land, feld, wolken; uniform mat3 sicht; uniform float radius, px, mpx, schnee, meerN, meerS;
+varying vec2 c; uniform sampler2D land, feld, wolken; uniform mat3 sicht; uniform vec3 sonne; uniform float radius, px, mpx, schnee, meerN, meerS;
 void main(){
-  vec2 q=c/radius; float r=length(q); vec3 S=normalize(vec3(-.52,.56,.72));
+  vec2 q=c/radius; float r=length(q); vec3 S=normalize(sonne);
   float hell=.5+.5*dot(q/max(r,.001),normalize(S.xy)), a=0.; vec3 f=vec3(0.);
   if(r<1.){
     vec3 n=vec3(q,sqrt(1.-r*r)), w=n*sicht; vec2 uv=q*RAND*.5+.5;
@@ -258,21 +260,21 @@ void main(){
     // Wolken mit Schatten zur sonnenabgewandten Seite
     vec2 wo=texture2D(wolken,uv).rg; float sch=texture2D(wolken,uv+S.xy*.011*(.3+n.z)).r, vor=texture2D(wolken,uv+S.xy*.006).r;
     o*=1.-.42*sch*(1.-wo.r);
-    float tag=dot(n,S), licht=mix(.24,1.12,smoothstep(-.38,.70,tag));
+    float tag=dot(n,S), licht=mix(.17,1.14,smoothstep(-.24,.62,tag));
     // Glanz der Sonne auf dem Wasser
     float gl=max(dot(n,normalize(S+vec3(0.,0.,1.))),0.); float glanz=(pow(gl,55.)*.30+pow(gl,9.)*.10)*(1.-ist)*(1.-eis)*(.75+.5*fein);
-    o=o*licht+vec3(.80,.90,1.)*glanz*(1.-wo.r);
-    vec3 wf=mix(vec3(.70,.78,.88),vec3(1.),clamp(.62+(wo.r-vor)*1.5+wo.g*.3,0.,1.))*mix(.15,1.06,smoothstep(-.28,.6,tag));
+    o=o*licht*mix(vec3(.62,.82,1.35),vec3(1.),smoothstep(-.25,.25,tag))+vec3(.80,.90,1.)*glanz*(1.-wo.r);
+    vec3 wf=mix(vec3(.70,.78,.88),vec3(1.),clamp(.62+(wo.r-vor)*1.5+wo.g*.3,0.,1.))*mix(.11,1.08,smoothstep(-.22,.55,tag));
     o=mix(o,wf,clamp(wo.r,0.,.94));
     // Luft: zum Rand hin blauer Dunst und eine leuchtende Kante
     float fr=1.-n.z; vec3 luft=vec3(.22,.56,1.);
-    o=mix(o,luft*(.30+.75*smoothstep(-.35,.7,tag)),pow(fr,2.6)*.62);
-    o+=vec3(.30,.70,1.)*pow(fr,7.)*(.35+.65*hell)*.85;
+    o=mix(o,luft*(.10+.95*smoothstep(-.3,.6,tag)),pow(fr,2.6)*.62);
+    o+=vec3(.30,.70,1.)*pow(fr,7.)*(.12+.88*hell)*.85;
     f=o+(zahl(vec3(gl_FragCoord.xy,3.))-.5)/160.; a=1.;
   }
   // Schein außerhalb der Scheibe, läuft vor dem Bildrand auf null aus
   float aus=max(r-1.,0.), ende=1./radius-1.; float zu=1.-smoothstep(ende*.35,ende*.97,aus);
-  float schein=(.95*exp(-aus*95.)+.42*exp(-aus*26.))*zu*(.45+.55*hell);
+  float schein=(.95*exp(-aus*95.)+.42*exp(-aus*26.))*zu*(.10+.90*hell*hell);
   vec3 sf=mix(vec3(.16,.50,1.),vec3(.62,.88,1.),exp(-aus*120.))*schein;
   float innen=clamp((1.-r)/px+.5,0.,1.);
   gl_FragColor=mix(vec4(sf,schein*.72),vec4(clamp(f,0.,1.),1.),a*innen);
@@ -302,7 +304,11 @@ class Grafik{
     for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
     gl.bindFramebuffer(gl.FRAMEBUFFER,f); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0); return {t,f,w}; }
   groesse(W){ if(W===this.masse) return; const gl=this.gl; for(const z of [this.zLand,this.zFeld,this.zWeich,this.zWolken]) if(z){ gl.deleteTexture(z.t); gl.deleteFramebuffer(z.f); }
-    this.masse=W; this.zLand=this.ziel(Math.min(700,W)); this.zFeld=this.ziel(256); this.zWeich=this.ziel(256); this.zWolken=this.ziel(Math.min(480,Math.ceil(W*.5))); }
+    this.masse=W; this.zLand=this.ziel(Math.min(700,W)); this.zFeld=this.ziel(256); this.zWeich=this.ziel(256); this.zWolken=this.ziel(Math.min(this.karte?1000:480,Math.ceil(W*(this.karte?.85:.5)))); }
+  /* Echte Wolkenkarte (Breite zu Länge 1:2); bis sie geladen ist, kommen die Wolken aus dem Rauschen */
+  wolkenkarte(b){ const gl=this.gl, t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t); gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,gl.LUMINANCE,gl.UNSIGNED_BYTE,b);
+    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+    this.karte={t}; this.masse=0; }
   /* Platten an ihren Ort zur Zeit t drehen (nur wenn sich die Zeit ändert) */
   platten(t){ if(t===this.T) return; this.T=t; const gl=this.gl, mats=new Map();
     for(const s of [this.land,this.schelf]){ const o=s.n.ort, w=s.welt;
@@ -329,8 +335,8 @@ class Grafik{
       this.nimm(this.landP,this.zLand); gl.clear(gl.COLOR_BUFFER_BIT); const e=eisstand(t);
       this.werte(this.landP,{groesse:this.zLand.w/2,heutig:smooth(75,30,t),pflanzen:smooth(455,385,t),schnee:sb,eisN:e.landN,eisS:e.landS,schild:e.schild,trocken:smooth(330,290,t)*smooth(190,235,t)*.45});
       this.male(this.landP,this.land,V); }
-    this.nimm(this.wolkenP,this.zWolken); gl.uniformMatrix3fv(this.wolkenP.u.sicht,false,V); this.werte(this.wolkenP,{zeit:sek,menge:lerp(.035,-.03,sb)}); this.flaeche(this.wolkenP);
-    this.nimm(this.erdeP,null,W); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniformMatrix3fv(this.erdeP.u.sicht,false,V); const e=eisstand(t);
+    this.nimm(this.wolkenP,this.zWolken); gl.uniformMatrix3fv(this.wolkenP.u.sicht,false,V); this.werte(this.wolkenP,{zeit:sek,menge:lerp(.035,-.03,sb),echt:this.karte?1:0}); this.flaeche(this.wolkenP,this.karte?{karte:this.karte}:{});
+    this.nimm(this.erdeP,null,W); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniformMatrix3fv(this.erdeP.u.sicht,false,V); gl.uniform3f(this.erdeP.u.sonne,...g.sonne); const e=eisstand(t);
     this.werte(this.erdeP,{radius:g.R/(W/2),px:1/g.R,mpx:.8/this.zLand.w,schnee:sb,meerN:e.meerN,meerS:e.meerS}); this.flaeche(this.erdeP,{land:this.zLand,feld:this.zFeld,wolken:this.zWolken}); }
 }
 /* Ab welcher Breite liegt Eis? (Land und Meer, Nord und Süd; „schild“: Schwelle der Eisschilde) */
@@ -339,17 +345,17 @@ function eisstand(t){ const kalt=smooth(.004,.015,t)*smooth(2.6,2,t), heute=smoo
     schild:lerp(2,lerp(.62,.24,kalt),heute)}; }
 
 class KontinentGlobus{
-  constructor(canvas,{zeit=0,auto=true,ziehen=true,lon=15,pitch=18,groesse=0,beschriftung=true}={}){
+  constructor(canvas,{zeit=0,auto=true,ziehen=true,lon=15,pitch=18,groesse=0,beschriftung=true,wolken=''}={}){
     this.cv=canvas; this.T=zeit; this.lon0=lon; this.pitch=pitch; this.vLon=0; this.vPitch=0;
     this.auto=auto; this.beschriftung=beschriftung; this.feste=groesse; this.W=0; this.dirty=true; this.dragging=false; this.lastInteract=-1e9;
-    this.guete=1; this.lahm=0; this.gemalt=0; this.bodenVon=0; this.flach=null; canvas.style.filter='none';
+    this.sonne=[-.52,.56,.72]; this.guete=1; this.lahm=0; this.gemalt=0; this.bodenVon=0; this.flach=null; canvas.style.filter='none';
     this.gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,powerPreference:'default'});
-    if(this.gl){ this.baue();
+    if(this.gl){ this.baue(); if(wolken){ const b=new Image(); b.onload=()=>{ this.wolken=b; if(this.grafik&&!this.gl.isContextLost()){ this.grafik.wolkenkarte(b); this.dirty=true; } }; b.src=wolken; }
       canvas.addEventListener('webglcontextlost',e=>{ e.preventDefault(); this.grafik=null; this.ersatz(true); this.dirty=true; });
       canvas.addEventListener('webglcontextrestored',()=>{ this.baue(); this.dirty=true; }); }
     else this.flach=canvas;
     if(ziehen) this.gesten(); KontinentGlobus.alle.add(this); this.resize(); }
-  baue(){ try{ this.grafik=new Grafik(this.gl); this.ersatz(false); }catch(e){ this.grafik=null; if(!this.gl.isContextLost()) console.info('Weltkugel ohne WebGL:',e.message); this.ersatz(true); } }
+  baue(){ try{ this.grafik=new Grafik(this.gl); if(this.wolken) this.grafik.wolkenkarte(this.wolken); this.ersatz(false); }catch(e){ this.grafik=null; if(!this.gl.isContextLost()) console.info('Weltkugel ohne WebGL:',e.message); this.ersatz(true); } }
   /* 2D-Kugel über dem Canvas, solange WebGL fehlt */
   ersatz(an){ if(this.flach&&!an){ this.flach.width=this.flach.height=0; this.flach.remove(); this.flach=null; }
     if(!an||this.flach) return; const f=this.flach=document.createElement('canvas'); f.setAttribute('aria-hidden','true'); f.style.cssText='position:absolute;pointer-events:none'; this.cv.after(f); }
@@ -388,8 +394,8 @@ class KontinentGlobus{
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,W,W);
     const s=ctx.createRadialGradient(CX,CY,R*.97,CX,CY,W/2); s.addColorStop(0,'rgba(120,200,255,.85)'); s.addColorStop(.35,'rgba(50,130,255,.3)'); s.addColorStop(1,'rgba(40,110,255,0)'); ctx.fillStyle=s; ctx.fillRect(0,0,W,W);
     ctx.save(); ctx.beginPath(); ctx.arc(CX,CY,R,0,7); ctx.clip();
-    ctx.fillStyle=sb>.3?kreis(R,[0,'#f2fcfa'],[1,'#a9dcd3']):kreis(R,[0,'#279e88'],[.5,'#1d7263'],[1,'#144e44']); ctx.fillRect(0,0,W,W);
-    ctx.fillStyle=sb>.3?'#e4f6f3':'#2fae97'; for(const p of SHELF){ if(t>p.begin) continue; const w=this.projektion(p,plateM(p.qi).M); if(w) ctx.fill(w); }
+    ctx.fillStyle=sb>.3?kreis(R,[0,'#f2f8fc'],[1,'#a9c6dc']):kreis(R,[0,'#1d6fa8'],[.5,'#10497f'],[1,'#0a2c58']); ctx.fillRect(0,0,W,W);
+    ctx.fillStyle=sb>.3?'#e4eff6':'#2f8fae'; for(const p of SHELF){ if(t>p.begin) continue; const w=this.projektion(p,plateM(p.qi).M); if(w) ctx.fill(w); }
     ctx.lineWidth=1.2*DPR; ctx.lineJoin='round';
     for(const p of POLYS){ if(t>p.begin) continue; const m=plateM(p.qi), w=this.projektion(p,m.M); if(!w) continue; const c=mVec(m.P,p.c);
       ctx.fillStyle=ctx.strokeStyle=landColor(Math.asin(clamp(c[2],-1,1))/D2R,t,p.jit,sb); ctx.fill(w); ctx.stroke(w); }

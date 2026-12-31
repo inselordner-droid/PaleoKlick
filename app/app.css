@@ -374,6 +374,25 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
     opacity: 0;
   }
 }
+/* Weltall: Sterne, Sonne und Planeten hinter der Kugel; der Mond zieht vor und hinter ihr vorbei */
+#all {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.8s;
+  pointer-events: none;
+}
+#all.da {
+  opacity: 1;
+}
+#mond {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
 #p-globus {
   --unten: 252px;
 }
@@ -386,23 +405,7 @@ body:is(.ar, .ar-start, [data-seite='start'], .bearbeitet) #nav {
   display: grid;
   place-items: center;
   container-type: size;
-}
-.kugel::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -10px;
-  width: min(96cqw, 118cqh);
-  height: 74px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  border: 2px solid rgb(63 208 181 / 0.55);
-  box-shadow:
-    0 0 26px rgb(63 208 181 / 0.5),
-    inset 0 0 26px rgb(63 208 181 / 0.4),
-    0 0 0 10px rgb(63 208 181 / 0.07);
-  mask: linear-gradient(transparent 38%, #000 62%);
-  -webkit-mask: linear-gradient(transparent 38%, #000 62%);
+  isolation: isolate;
 }
 #globus {
   position: relative;

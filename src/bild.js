@@ -7,7 +7,8 @@ const H = THREE.HalfFloatType,
   ZIEL = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: H, depthBuffer: false, ...o }),
   VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
   KOPF = 'varying vec2 u;uniform sampler2D tB,tT;uniform mat4 uPI;uniform vec2 uPx;',
-  RAUM = 'vec3 ort(vec2 p){vec4 q=uPI*vec4(vec3(p,texture2D(tT,p).x)*2.-1.,1.);return q.xyz/q.w;}float streu(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}',
+  // Tiefe und Ort gehören immer zum selben Bildpunkt: Läge der Ort zwischen zwei Punkten, wäre die Bodenneigung zeilenweise falsch (dunkle Streifen)
+  RAUM = 'vec3 ort(vec2 p){ivec2 g=textureSize(tT,0),i=clamp(ivec2(floor(p*vec2(g))),ivec2(0),g-1);vec4 q=uPI*vec4(vec3((vec2(i)+.5)/vec2(g),texelFetch(tT,i,0).x)*2.-1.,1.);return q.xyz/q.w;}float streu(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}',
   stoff = (fs, un) => new THREE.ShaderMaterial({ uniforms: un, vertexShader: VS, fragmentShader: KOPF + fs, depthTest: false, depthWrite: false, toneMapped: false });
 export class Bild {
   constructor() {
@@ -26,7 +27,7 @@ export class Bild {
     this.mSchatten = stoff(
       `uniform vec2 uA;${RAUM}void main(){float d0=texture2D(tT,u).x;vec3 p=ort(u);if(d0>.99999||-p.z>uA.x*60.){gl_FragColor=vec4(1.,-p.z,0.,1.);return;}
 vec2 e=uPx;vec3 r=ort(u+vec2(e.x,0.))-p,l=p-ort(u-vec2(e.x,0.)),o=ort(u+vec2(0.,e.y))-p,n0=p-ort(u-vec2(0.,e.y));
-vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(o.z)<abs(n0.z)?o:n0));
+bvec2 re=lessThan(u,e),li=greaterThan(u,1.-e);vec3 n=normalize(cross(re.x||(!li.x&&abs(r.z)<abs(l.z))?r:l,re.y||(!li.y&&abs(o.z)<abs(n0.z))?o:n0));
 float R=uA.x*(1.+.5*min(-p.z/(uA.x*20.),2.)),s=min(R*uA.y/-p.z,.16),w=streu(gl_FragCoord.xy)*6.2832,a=0.;float asp=uPx.x/uPx.y;
 for(int i=0;i<12;i++){float t=(float(i)+.5)/12.,c=w+float(i)*2.39996;vec3 v=ort(u+vec2(cos(c)*asp,sin(c))*s*t)-p;float q=dot(v,v);a+=max(dot(v,n)-.004*-p.z,0.)/sqrt(q+1e-8)*max(1.-q/(R*R),0.);}
 gl_FragColor=vec4(clamp(1.-a/12.*2.3,0.,1.),-p.z,0.,1.);}`,

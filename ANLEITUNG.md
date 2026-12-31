@@ -47,6 +47,8 @@ Danach neu bauen: `npm run build`
 - `node tests/robust.mjs` prüft Speicher, Neustart nach einem Absturz, Netzfehler und den Wechsel in die Welt
 - `node tests/logo.mjs <ordner>` prüft die Verwandlung ins Logo und den Wechsel der Tierköpfe
 - `node tests/zittern.mjs <tiere> 0.1` misst, wie stark die Tiere in AR bei Sensorrauschen zittern (`src/ruhe.js` glättet)
+- `node tests/streifen.mjs <ordner>` prüft, dass weiche Schatten keine Streifen auf den Boden malen
+- `node tests/weltall.mjs <ordner> [breite höhe]` prüft Sonne, Mondbahn und Weltall hinter der Weltkugel
 - `node tests/oberflaeche.mjs <ordner> quer` (auch `hoch`, `klein`, `handy`, `handyquer`, `gross`) sucht Überdeckungen und prüft das Bearbeiten einer Welt
 - `node tests/kugel.mjs` prüft die Weltkugel
 - `node tests/menue.mjs <ordner>` prüft Auswahl, Umgebungswahl und Rückwege
