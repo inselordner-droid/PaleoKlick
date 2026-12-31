@@ -9,28 +9,30 @@ export async function arArt() {
   if (navigator.xr && (await navigator.xr.isSessionSupported('immersive-ar').catch(() => false))) return 'webxr';
   return mobil ? 'slam' : null;
 }
-export const arGrund = () =>
-  mobil && !isSecureContext
-    ? 'AR braucht eine sichere Adresse (https). Du siehst das Tier jetzt in 3D.'
-    : 'AR geht nur auf Tablet oder Handy mit Kamera. Du siehst das Tier jetzt in 3D.';
-const erlaubnis = () =>
+// Warum geht es hier nicht? 'https' | 'rechner'
+export const arGrund = () => (mobil && !isSecureContext ? 'https' : 'rechner');
+// Muss direkt im Fingertipp aufgerufen werden, sonst lehnt das iPad die Sensoren ab
+export const arErlaubnis = () =>
   window.DeviceMotionEvent?.requestPermission
-    ? Promise.all([DeviceMotionEvent.requestPermission(), window.DeviceOrientationEvent?.requestPermission?.()]).catch(() => null)
-    : Promise.resolve();
+    ? Promise.all([DeviceMotionEvent.requestPermission(), window.DeviceOrientationEvent?.requestPermission?.()]).then(
+        l => l.every(x => x !== 'denied'),
+        () => false
+      )
+    : Promise.resolve(true);
 const frist = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(Error('Zeit abgelaufen')), ms))]);
 
-export async function starteAR(art, B) {
-  // B: Bühne mit szene, kamera, jedesBild(dt), setzeAn(x,y,z)
-  const rechte = art === 'webxr' ? null : erlaubnis();
+// B: Bühne mit szene, kamera, jedesBild(dt) und ziele(punkt|null): dorthin zeigt das Gerät gerade
+export async function starteAR(art, B, rechte = arErlaubnis()) {
   if (art === 'webxr') return webxr(B);
-  await rechte;
-  if (art === 'slam')
+  const sensor = await rechte;
+  if (art === 'slam' && sensor)
     try {
       return await slam(B);
     } catch (e) {
       console.warn('8th Wall nicht verfügbar:', e.message || e);
+      if (/erlaubt/.test(e.message)) throw e;
     }
-  return kamera(B);
+  return Object.assign(await kamera(B), { sensor });
 }
 
 async function webxr(B) {
@@ -45,73 +47,35 @@ async function webxr(B) {
   await r.xr.setSession(s);
   const sicht = await s.requestReferenceSpace('viewer'),
     quelle = await s.requestHitTestSource({ space: sicht });
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.1, 0.13, 40).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x2db49b })
-  );
-  ring.visible = false;
-  B.szene.add(ring);
-  let gesetzt = false;
-  B.wurzel.visible = false;
-  B.melde('Zeig mit dem Gerät auf den Boden und tippe auf den Ring');
-  const ui = e => {
-    if (e.target.closest?.('button,.leiste')) e.preventDefault();
-  };
+  // Alle Berührungen laufen über die Griff-Fläche der App, nicht über XR
+  const ui = e => e.preventDefault();
   document.addEventListener('beforexrselect', ui);
-  const uhr = new THREE.Clock();
+  const uhr = new THREE.Clock(),
+    punkt = new THREE.Vector3();
+  let ohne = 0;
   r.setAnimationLoop((_, f) => {
-    if (f) {
-      const h = f.getHitTestResults(quelle)[0];
-      if (h && !gesetzt) {
-        const p = h.getPose(r.xr.getReferenceSpace()).transform.position;
-        ring.position.set(p.x, p.y, p.z);
-        ring.visible = true;
-      }
-    }
-    B.jedesBild(uhr.getDelta());
+    const dt = uhr.getDelta(),
+      p = f?.getHitTestResults(quelle)[0]?.getPose(r.xr.getReferenceSpace())?.transform.position;
+    ohne = p ? 0 : ohne + dt;
+    // Findet das Gerät keinen Boden, wird er 1,3 m unter der Startstelle angenommen
+    B.ziele(p ? punkt.set(p.x, p.y, p.z) : null, ohne > 5 ? -1.3 : null);
+    B.jedesBild(dt);
     r.render(B.szene, B.kamera);
-  });
-  s.addEventListener('select', e => {
-    if (!gesetzt) {
-      if (!ring.visible) return;
-      gesetzt = true;
-      ring.visible = false;
-      B.wurzel.visible = true;
-      B.setzeAn(ring.position.x, ring.position.y, ring.position.z);
-      return;
-    }
-    const p = e.frame.getPose(e.inputSource.targetRaySpace, r.xr.getReferenceSpace())?.transform;
-    if (!p) return;
-    const o = new THREE.Vector3(p.position.x, p.position.y, p.position.z),
-      d = new THREE.Vector3(0, 0, -1).applyQuaternion(
-        new THREE.Quaternion(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w)
-      );
-    B.strahl(new THREE.Ray(o, d));
   });
   let aus = false;
   const ende = async () => {
     if (aus) return;
     aus = true;
     document.removeEventListener('beforexrselect', ui);
-    ring.removeFromParent();
     r.setAnimationLoop(null);
     r.xr.enabled = false;
-    B.wurzel.visible = true;
     try {
       await s.end();
     } catch {}
     B.arZuende?.();
   };
   s.addEventListener('end', ende);
-  return {
-    art: 'webxr',
-    ende,
-    neu() {
-      gesetzt = false;
-      B.wurzel.visible = false;
-    },
-    foto: null,
-  };
+  return { art: 'webxr', ende, foto: null };
 }
 
 let xrDa;
@@ -177,6 +141,7 @@ async function slam(B) {
       const e = p.reality;
       if (!e || !r) return;
       const { rotation: q, position: o, intrinsics: I } = e;
+      B.spur?.(e.trackingStatus === 'NORMAL');
       if (I) {
         K.projectionMatrix.fromArray(I);
         K.projectionMatrixInverse.copy(K.projectionMatrix).invert();
@@ -187,6 +152,7 @@ async function slam(B) {
     },
     onRender: () => {
       if (!r) return;
+      B.ziele(null, 0);
       B.jedesBild(uhr.getDelta());
       r.clearDepth();
       r.render(B.szene, K);
@@ -223,9 +189,6 @@ async function slam(B) {
     art: 'slam',
     ende,
     canvas: cv,
-    neu() {
-      XR8.XrController.recenter();
-    },
     foto: () => new Promise(ok => (bild = ok)),
   };
 }
@@ -268,6 +231,7 @@ async function kamera(B) {
   addEventListener('deviceorientation', dreh);
   const uhr = new THREE.Clock();
   r.setAnimationLoop(() => {
+    B.ziele(null, 0);
     B.jedesBild(uhr.getDelta());
     r.render(B.szene, K);
   });
@@ -279,9 +243,6 @@ async function kamera(B) {
       strom.getTracks().forEach(t => t.stop());
       v.remove();
       document.body.classList.remove('ar-video');
-    },
-    neu() {
-      nord = null;
     },
     foto: async () => {
       r.render(B.szene, K);

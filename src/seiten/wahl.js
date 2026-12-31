@@ -2,11 +2,12 @@
 import { TIERE, TIER, jagt } from '../daten/tiere.js';
 import { I } from '../symbole.js';
 import * as K from '../klang.js';
-import { $, $$, app, ZEIT, SCHICHT, weltbild, zahl, laenge, kopf, melde, tonKnopf, wechsel } from './gemein.js';
+import { $, $$, app, S, ZEIT, SCHICHT, weltbild, zahl, laenge, kopf, melde, tonKnopf, wechsel } from './gemein.js';
 import { geh, zurueck } from './wege.js';
 import { trupp } from '../welt.js';
 import { zeigeGlobus } from './globus.js';
 import { zeigeBuehne } from './spiel.js';
+import { waehleOrt, ortKnopf } from './orte.js';
 
 const IDEEN = [
   ['Das große Duell', ['tyrannosaurus', 'triceratops']],
@@ -17,7 +18,8 @@ const IDEEN = [
 ];
 const MAX = 8;
 let reiter = 'land',
-  wahl = [];
+  wahl = [],
+  ort = null;
 const bild = (id, b, h) => `<img src="assets/bilder/${id}.webp" alt="" loading="lazy" width="${b}" height="${h}">`;
 const passt = a => (a.raum === 'wasser') === (reiter === 'wasser');
 
@@ -39,7 +41,8 @@ export function baueWahl() {
       <footer class="wfuss">
         <div class="gewaehlt"></div>
         <p class="hinweis"></p>
-        <button class="btn gross" id="w-los">${I.ar}<span>Los geht’s</span></button>
+        <button class="ortwahl" id="w-ort" aria-label="Umgebung wählen"></button>
+        <button class="btn gross" id="w-los">${I.weiter}<span>Los geht’s</span></button>
       </footer>
     </main>`
   );
@@ -47,12 +50,20 @@ export function baueWahl() {
   $$('.reiter button').forEach(
     b =>
       (b.onclick = () => {
-        if (reiter !== b.dataset.r) wahl = [];
+        if (reiter !== b.dataset.r) {
+          wahl = [];
+          ort = null;
+        }
         reiter = b.dataset.r;
         fuelle();
       })
   );
-  $('#w-los').onclick = () => zeigeBuehne(wahl.slice(), TIER[wahl[0]].era);
+  $('#w-los').onclick = () => zeigeBuehne(wahl.slice(), TIER[wahl[0]].era, ort);
+  $('#w-ort').onclick = () =>
+    waehleOrt(reiter === 'wasser', ort, o => {
+      ort = o;
+      auswahl();
+    });
 }
 const idee = ([name, ids]) => {
   const letztes = TIER[ids.at(-1)];
@@ -113,9 +124,15 @@ function auswahl() {
   $$('.karte').forEach(b => b.setAttribute('aria-pressed', wahl.includes(b.dataset.tier)));
   $('.gewaehlt').innerHTML = wahl.map(i => kopf(i, 44, TIER[i].name)).join('');
   $('.hinweis').innerHTML = hinweis();
+  $('#w-ort').innerHTML = ortKnopf(ort);
   $('#w-los').disabled = !wahl.length;
 }
 export function zeigeWahl() {
+  // Zurück aus der eigenen Welt: Die nächste Auswahl fängt leer an
+  if (S.seite === 'buehne') {
+    wahl = [];
+    ort = null;
+  }
   geh('#wahl');
   wechsel('wahl');
   fuelle();

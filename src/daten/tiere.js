@@ -83,6 +83,7 @@ export function jagt(a, b) {
   if (a.kost === 'alles') return false;
   if (a.raum === 'luft') return b.masse < a.masse * .12;
   if (b.raum === 'luft') return false;
+  if (a.id === 'velociraptor' && b.id === 'protoceratops') return true; // im Kampf versteinert gefunden
   const g = a.kost === 'fisch' ? .35 : a.laenge > 7 ? 1.6 : .9;
   return b.masse < a.masse * g || (b.art === 'mensch');
 }

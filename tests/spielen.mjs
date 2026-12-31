@@ -32,7 +32,7 @@ if (teil === 'futter')
       const m = w.melde_;
       w.melde_ = t => L.push(w.zeit.toFixed(1) + ' ' + t);
       B.futter = f;
-      B.tippen(0.25, w.raum === 'wasser' ? 0.1 : -0.35);
+      B.wirfAuf(562, w.raum === 'wasser' ? 270 : 405, f); // hineinziehen; ein Tipp könnte ein Tier treffen
       const n = w.futter.length;
       let t = null;
       for (let i = 0; i < 30 * 40; i++) {

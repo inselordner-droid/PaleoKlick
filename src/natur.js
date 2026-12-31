@@ -1,7 +1,7 @@
 // Gemeinsames Material für alle Pflanzen: ein Blatt-Atlas, eine Rinde, ein Wind. Dadurch wirkt die Natur wie aus einem Guss.
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-export const wind = { uZ: { value: 0 }, uWind: { value: 1 }, uTon: { value: new THREE.Color(1, 1, 1) }, uNah: { value: 0 }, uSchnee: { value: 0 } };
+export const wind = { uZ: { value: 0 }, uWind: { value: 1 }, uTon: { value: new THREE.Color(1, 1, 1) }, uNah: { value: 0 }, uSchnee: { value: 0 }, uNass: { value: 0 } };
 const L = new THREE.TextureLoader();
 let mats = null;
 const lade = (u, srgb, wdh) =>
@@ -42,12 +42,13 @@ vec3 o0=vec3(0.);float gs=1.;mat3 inM=mat3(1.);
 vec3 we=wehe(o0+inM*position,aWind,max(length(position)*.55,1.2)*gs);transformed+=transpose(inM)*we/(gs*gs);vHell=.86+.28*fract(sin(dot(o0.xz,vec2(12.98,78.23)))*437.5);`
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vHell;uniform vec3 uTon;uniform float uSchnee;')
+      .replace('#include <common>', '#include <common>\nvarying float vHell;uniform vec3 uTon;uniform float uSchnee,uNass;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\ndiffuseColor.rgb*=1.-.2*uNass;roughnessFactor*=1.-.4*uNass;')
       .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb*=vHell${blatt ? '*uTon' : ''};`);
     // Schnee bleibt auf allem liegen, was nach oben zeigt
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_maps>',
-      '#include <normal_fragment_maps>\nif(uSchnee>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.72),smoothstep(.15,.6,(vec4(normal,0.)*viewMatrix).y)*uSchnee*.8);'
+      `#include <normal_fragment_maps>\nif(uSchnee>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.71),smoothstep(${blatt ? '-.35,.35' : '-.05,.5'},(vec4(normal,0.)*viewMatrix).y)*uSchnee*.86);`
     );
     if (blatt)
       s.fragmentShader = s.fragmentShader.replace(

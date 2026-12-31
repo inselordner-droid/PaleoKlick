@@ -9,12 +9,14 @@ import { Welt, amphibisch } from './welt.js';
 import { nah, RAUSCH } from './umgebung.js';
 import { Landschaft } from './landschaft.js';
 import { Meer } from './meer.js';
-import { ortFuer } from './daten/orte.js';
+import { ORTE, ortFuer } from './daten/orte.js';
+import { MEERE } from './daten/meere.js';
 import { baueKern } from './kern.js';
 import { wind } from './natur.js';
 import { starteAR } from './ar.js';
 import { Bild } from './bild.js';
 import { spiel, ruf } from './klang.js';
+import { Wetter } from './wetter.js';
 const V = THREE.Vector3,
   PI = Math.PI;
 // Ruckelt es, geht die Bühne von selbst eine Stufe herunter: erst feine Bildpunkte, dann Schatten
@@ -107,8 +109,14 @@ export class Buehne {
       nb = ((m.b / 2 / f / (innerWidth / innerHeight)) * innerWidth) / w;
     this.o.d = this.o.dn = Math.max(nh, nb) * 1.12;
   }
+  // Wetter gehört zur 3D-Landschaft: an nach licht(), aus vor AR und vor dem Aufräumen
+  wetterAn(an = 1) {
+    this.wetter?.weg();
+    this.wetter = an ? new Wetter(this.umgebung, { R: this.welt.R, raum: this.welt.raum, sonne: this.sonne, himmel: this.himmel, szene: this.szene, renderer: this.renderer }) : null;
+  }
   leer() {
     this.modus = null;
+    this.wetterAn(0);
     this.bild?.weg();
     cancelAnimationFrame(this._raf);
     if (this.holo) this.raeumeHolo(this.holo);
@@ -207,6 +215,7 @@ export class Buehne {
     if (this.modus === 'holo') this.holoBild(dt);
     else if (this.welt) {
       this.umgebung?.update(this.t, this.kamera, this.welt.wesen);
+      this.wetter?.update(dt, this.kamera);
       this.wurzel.updateMatrixWorld();
       const k = this.kamera;
       k.updateMatrixWorld();
@@ -218,6 +227,7 @@ export class Buehne {
   kameraFolge(dt) {
     const o = this.o;
     if (this.modus === 'welt' && this.welt) {
+      if (this.fokBis && this.t > this.fokBis) this.fok = this.fokBis = 0;
       const m = (this._m ||= new V()),
         F = this.fok,
         w = this.welt;
@@ -302,10 +312,6 @@ export class Buehne {
           if (start.weit < 7) return;
         }
         const o = this.o;
-        if (this.ar) {
-          this.wurzel.rotation.y += dx * 0.008;
-          return;
-        }
         o.yaw -= dx * 0.0065;
         o.pitch = kl(o.pitch + dy * 0.005, this.modus === 'holo' ? 0.03 : this.umgebung?.W?.tauch ? -0.16 : 0.02, 1.35);
       } else if (P.size === 2) {
@@ -336,7 +342,7 @@ export class Buehne {
   }
   zoom(f) {
     if (this.ar) {
-      this.groesse(kl(this.wurzel.scale.x / f, 0.02 / this.welt.R, 1.5));
+      this.groesse(this.wurzel.scale.x / f);
       return;
     }
     if (this.modus === 'welt') {
@@ -681,14 +687,16 @@ export class Buehne {
   }
 
   // ---------- Lebendige Welt ----------
-  async zeigeWelt(ids, era, fort) {
+  // dazu: Beutetiere, die von selbst mit in die Welt kommen · ort: gewählte Umgebung, sonst eine passende
+  async zeigeWelt(ids, era, { fort, dazu = [], ort } = {}) {
     this.leer();
     const ich = (this.lade = {}),
       wasser = TIER[ids[0]].raum === 'wasser';
     const w = new Welt({ raum: wasser ? 'wasser' : 'land', melde: t => this.hoer.melde(t) });
-    await w.bevoelkern(ids, fort);
+    await w.bevoelkern([...ids, ...dazu], fort, dazu);
+    this.gewaehlt = [...new Set(ids)];
     if (this.lade !== ich) return false;
-    const u = wasser ? new Meer(ids.map(i => TIER[i])) : new Landschaft(ortFuer(ids, era, i => amphibisch(TIER[i])));
+    const u = wasser ? new Meer(ids.map(i => TIER[i]), MEERE[ort] && ort) : new Landschaft(ORTE[ort] ? ort : ortFuer(ids, era, i => amphibisch(TIER[i])));
     const auge = wasser ? w.H * 0.42 : Math.max(w.R * (u.auge || 0.26), 0.1);
     if (wasser) await u.baue(w.R, w.H, this.renderer);
     else await u.baue(w.R, Math.max(...w.wesen.map(x => x.bw.H * x.s)), this.renderer);
@@ -728,7 +736,11 @@ export class Buehne {
     this.o.sd = this.o.d * 1.3;
     this.o.pitch = this.o.spitch = Math.asin(kl((auge - this.o.ziel.y) / this.o.d, 0.03, 0.6));
     if (u.W.tauch) this.o.pitch = this.o.spitch = 0;
+    // Kommt Beute dazu, zeigt die Kamera zuerst das gewählte Tier aus der Nähe
+    this.fok = dazu.length && ids.length === 1 ? w.wesen.find(x => x.art.id === ids[0]) : null;
+    this.fokBis = this.fok ? this.t + 9 : 0;
     this.licht(w.R, 1, wasser);
+    this.wetterAn();
     this.renderer.setClearColor(u.nebelFarbe ?? u.W.nebel, 1);
     this.laufe();
     return true;
@@ -744,17 +756,20 @@ export class Buehne {
       return;
     }
     if (!this.welt) return;
-    const K = this.kamera;
-    K.updateMatrixWorld();
-    const r = new THREE.Ray(new V().setFromMatrixPosition(K.matrixWorld));
-    r.direction.set(x, y, 0.5).applyMatrix4(K.projectionMatrixInverse).applyMatrix4(K.matrixWorld).sub(r.origin).normalize();
-    this.strahl(r);
+    this.kamera.updateMatrixWorld();
+    this.strahl(this.blickStrahl(x, y));
   }
-  strahl(r) {
+  // Futter mit dem Finger hineingezogen: fällt genau dort herunter, wo losgelassen wurde
+  wirfAuf(px, py, art) {
+    if (!this.welt || this.ar?.phase === 'zielen') return;
+    this.kamera.updateMatrixWorld();
+    this.strahl(this.blickStrahl((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2), art);
+  }
+  strahl(r, zug) {
     const w = this.welt;
     this.wurzel.updateMatrixWorld();
     const l = r.clone().applyMatrix4(this.wurzel.matrixWorld.clone().invert()),
-      t = w.treffeStrahl(l);
+      t = !zug && w.treffeStrahl(l);
     if (t) {
       this.hoer.melde(t.w.antippen(t.teil));
       return;
@@ -773,7 +788,8 @@ export class Buehne {
     }
     const von = l.origin.clone().addScaledVector(l.direction, w.R * 0.15);
     von.y = Math.max(von.y - w.R * 0.05, 0);
-    if (this.futter) w.wirf(this.futter, von, p);
+    if (zug) w.wirf(zug, p.clone().setY(p.y + w.R * 0.16), p);
+    else if (this.futter) w.wirf(this.futter, von, p);
     else {
       w.puff(p.clone().setY(p.y + w.R * 0.02), 'funke', 8, w.R * 0.02);
       w.rufAlle(p);
@@ -783,6 +799,7 @@ export class Buehne {
   fokus(id) {
     const l = this.welt?.wesen.filter(w => w.art.id === id) || [],
       i = l.indexOf(this.fok);
+    this.fokBis = 0;
     this.fok = l[i + 1] || null;
     this.o.fak = 1;
     return !!this.fok;
@@ -806,81 +823,252 @@ export class Buehne {
     }
   }
 
-  // ---------- AR ----------
-  get szene_() {
-    return this.szene;
-  }
-  async startAR(art) {
+  // ---------- AR: zielen, hinstellen, dann verschieben, drehen und skalieren ----------
+  async startAR(art, rechte) {
     this.renderer.shadowMap.autoUpdate = true;
-    const u = this.umgebung;
+    const u = this.umgebung,
+      B = this,
+      ich = (this.arLauf = {});
+    this.wetterAn(0);
     cancelAnimationFrame(this._raf);
-    this.ar = { art, laedt: 1 };
+    this.ar = { art, laedt: 1, phase: 'laden' };
     this.bild?.weg();
     u.kulisse.visible = false;
     u.luftAus?.();
     this.szene.environment = this.umgFuer.get(this.renderer);
     this.szene.environmentIntensity = 0.45;
-    u.schatten.visible = true;
     this.szene.fog = null;
     this.renderer.setClearColor(0, 0);
+    this.renderer.clear(); // sonst liegt das letzte Bild der Welt über der Kamera
     this.kamera.clearViewOffset();
+    this.kamera.near = 0.02;
+    this.kamera.far = 400;
+    this.kamera.updateProjectionMatrix();
     nah.value = 0;
     this.pflanzenAn(false);
-    this.stufe = 'mittel';
-    const B = this;
+    this.wurzel.visible = false;
+    // Eigene kleine Welt: von jeder gewählten Art ein Tier, ohne Landschaft
+    const draussen = (this.draussen = this.welt);
+    draussen.gruppe.visible = false;
+    const w = new Welt({ raum: draussen.raum, melde: t => this.hoer.melde(t) });
+    w.ar = 1;
+    const da = w.bevoelkern(this.gewaehlt).then(() => {
+      if (this.arLauf !== ich) return w.ende();
+      w.entwirre();
+      this.welt = w;
+      this.wurzel.add(w.gruppe);
+      u.schatten.visible = true;
+      u.schatten.scale.setScalar(w.R * 2.4);
+    });
     try {
-      this.ar = await starteAR(art, {
-        renderer: this.renderer,
-        szene: this.szene,
-        kamera: this.kamera,
-        wurzel: this.wurzel,
-        richteRenderer: r => this.richteRenderer(r),
-        jedesBild: dt => this.jedesBild(dt),
-        setzeAn: (x, y, z) => {
-          this.wurzel.position.set(x, y, z);
-          this.licht(this.welt.R, this.wurzel.scale.x, this.welt.raum === 'wasser');
+      const ar = await starteAR(
+        art,
+        {
+          renderer: this.renderer,
+          szene: this.szene,
+          kamera: this.kamera,
+          richteRenderer: r => this.richteRenderer(r),
+          jedesBild: dt => this.jedesBild(dt),
+          ziele: (p, boden) => this.ziele(p, boden),
+          spur: ok => this.hoer.arSpur?.(ok),
+          arZuende: () => {
+            if (B.ar) B.hoer.arEnde();
+          },
         },
-        strahl: r => this.strahl(r),
-        melde: t => this.hoer.melde(t),
-        arZuende: () => {
-          if (B.ar) B.hoer.arEnde();
-        },
-      });
+        rechte
+      );
+      await da;
+      if (this.arLauf !== ich) {
+        ar.ende();
+        throw Error('abgebrochen');
+      }
+      this.ar = ar;
     } catch (e) {
-      this.ar = null;
-      this.stopAR(true);
+      if (this.arLauf === ich) {
+        await da.catch(() => {});
+        this.stopAR();
+      }
       throw e;
     }
-    if (this.ar.canvas) this.gesten(this.ar.canvas);
-    this.wurzel.visible = this.ar.art !== 'webxr';
+    this.ring ||= new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1, 72).rotateX(-PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xf7b23b, transparent: true, opacity: 0.9, depthWrite: false })
+    );
+    this.szene.add(this.ring);
     this.setzeStufe('mittel');
+    this.neuHinstellen();
     return this.ar.art;
+  }
+  neuHinstellen() {
+    this.ar.phase = 'zielen';
+    this.arBoden = null;
+    this.drehung = 0;
+    this.zielDa = false;
+    this.wurzel.visible = false;
+    // Beim Zielen wartet das Tier brav an seinem Platz
+    for (const w of this.welt.wesen)
+      if (w.zustand === 'frei') {
+        w.aufgabe = null;
+        w.ruhe = 1;
+        w.t = 0;
+        w.dauer = 1e3;
+      }
+    this.gier0 = this.welt.wesen.length === 1 ? this.welt.wesen[0].gier : 0;
+    this.hoer.arPhase?.('zielen');
+  }
+  // In jedem Bild: Solange gezielt wird, steht das Tier probeweise dort, wohin das Gerät zeigt
+  ziele(p, boden) {
+    const a = this.ar;
+    if (!a || a.phase !== 'zielen') return;
+    const K = this.kamera,
+      W = this.wurzel,
+      R = this.welt.R * W.scale.x,
+      z = (this._z ||= new V()),
+      auge = (this._auge ||= new V()).setFromMatrixPosition(K.matrixWorld);
+    if (p) z.copy(p);
+    else {
+      if (boden === null) return;
+      const d = this.blickStrahl(0, -0.25).direction,
+        f = Math.hypot(d.x, d.z) || 1e-3,
+        hoch = auge.y - boden;
+      // Blick zu flach oder in den Himmel: ein paar Schritte voraus
+      const weit = Math.max(R * 0.7 + 0.35, Math.min(d.y < -0.05 ? (hoch / -d.y) * f : 1e9, Math.max(2.2, R * 1.45 + 0.5)));
+      z.set(auge.x + (d.x / f) * weit, boden, auge.z + (d.z / f) * weit);
+    }
+    if (this.zielDa) W.position.lerp(z, 0.25);
+    else W.position.copy(z);
+    this.zielDa = true;
+    W.visible = true;
+    // Das Tier zeigt sich schräg von der Seite
+    W.rotation.y = Math.atan2(auge.x - W.position.x, auge.z - W.position.z) - 0.75 + this.drehung - this.gier0;
+    this.ring.visible = true;
+    this.ring.position.copy(W.position).y += 0.004;
+    this.ring.scale.setScalar(R * 0.72 * (1 + 0.03 * Math.sin(this.t * 5)));
+  }
+  hinstellen() {
+    if (this.ar?.phase !== 'zielen' || !this.zielDa) return false;
+    this.ar.phase = 'steht';
+    this.ring.visible = false;
+    this.arBoden = this.wurzel.position.y;
+    this.licht(this.welt.R, this.wurzel.scale.x, this.welt.raum === 'wasser');
+    spiel('schritt_gross', { laut: 0.6 });
+    for (const w of this.welt.wesen) w.dauer = 5;
+    this.welt.wesen[0]?.bruell();
+    this.hoer.arPhase?.('steht');
+    return true;
+  }
+  blickStrahl(x, y) {
+    const K = this.kamera,
+      r = new THREE.Ray(new V().setFromMatrixPosition(K.matrixWorld));
+    r.direction.set(x, y, 0.5).applyMatrix4(K.projectionMatrixInverse).applyMatrix4(K.matrixWorld).sub(r.origin).normalize();
+    return r;
+  }
+  bodenPunkt(px, py) {
+    const r = this.blickStrahl((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2),
+      p = new V();
+    return r.intersectPlane(new THREE.Plane(new V(0, 1, 0), -(this.arBoden ?? 0)), p) && p.distanceTo(r.origin) < 60 ? p : null;
+  }
+  // Ein Finger schiebt, zwei Finger drehen und ziehen groß; kurzes Tippen stellt hin, füttert oder ruft
+  arGriff(el) {
+    const P = new Map();
+    let start = null,
+      zwei = null,
+      griff = null;
+    const paar = () => {
+      const [a, b] = [...P.values()];
+      return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, w: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    };
+    el.addEventListener('pointerdown', e => {
+      if (!this.ar) return;
+      el.setPointerCapture?.(e.pointerId);
+      P.set(e.pointerId, [e.clientX, e.clientY]);
+      zwei = P.size === 2 ? paar() : null;
+      griff = null;
+      if (P.size === 1) {
+        start = { x: e.clientX, y: e.clientY, t: performance.now(), weit: 0 };
+        const b = this.ar.phase === 'steht' && this.bodenPunkt(e.clientX, e.clientY);
+        if (b) griff = this.wurzel.position.clone().sub(b);
+      } else start = null;
+    });
+    el.addEventListener('pointermove', e => {
+      const p = P.get(e.pointerId);
+      if (!p || !this.ar) return;
+      p[0] = e.clientX;
+      p[1] = e.clientY;
+      if (P.size === 1 && start) {
+        start.weit = Math.max(start.weit, Math.hypot(p[0] - start.x, p[1] - start.y));
+        if (start.weit < 9 || !griff) return;
+        const b = this.bodenPunkt(p[0], p[1]);
+        if (!b) return;
+        b.add(griff);
+        // höchstens 30 m weg, sonst verschwindet das Tier am Horizont
+        const k = this.kamera.position,
+          d = Math.hypot(b.x - k.x, b.z - k.z),
+          m = Math.min(1, 30 / d);
+        this.wurzel.position.set(k.x + (b.x - k.x) * m, this.arBoden, k.z + (b.z - k.z) * m);
+        this.lichtMit();
+      } else if (P.size === 2 && zwei) {
+        const n = paar();
+        let w = n.w - zwei.w;
+        if (w > PI) w -= 2 * PI;
+        if (w < -PI) w += 2 * PI;
+        this.drehe(-w);
+        this.zoom(zwei.d / n.d);
+        zwei = n;
+      }
+    });
+    const hoch = e => {
+      if (!P.delete(e.pointerId)) return;
+      zwei = P.size === 2 ? paar() : null;
+      if (this.ar && start && e.type === 'pointerup' && start.weit < 9 && performance.now() - start.t < 600) {
+        if (this.ar.phase === 'zielen') this.hinstellen();
+        else this.strahl(this.blickStrahl((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2));
+      }
+      start = griff = null;
+    };
+    el.addEventListener('pointerup', hoch);
+    el.addEventListener('pointercancel', hoch);
+  }
+  drehe(w) {
+    this.drehung += w;
+    this.wurzel.rotation.y += w;
+  }
+  lichtMit() {
+    const s = this.sonne;
+    s.position.sub(s.target.position).add(this.wurzel.position);
+    s.target.position.copy(this.wurzel.position);
   }
   setzeStufe(s) {
     const R = this.welt.R;
-    this.stufe = s;
-    this.groesse(s === 'klein' ? 0.55 / R : s === 'mittel' ? 1.6 / R : 1);
-    if (this.ar?.art !== 'webxr') this.hierher(true);
+    this.groesse(s === 'klein' ? 0.45 / R : s === 'mittel' ? 1.4 / R : 1);
   }
   groesse(f) {
+    f = kl(f, 0.02, 1.5);
+    if (Math.abs(f - 1) < 0.04) f = 1; // rastet bei der echten Größe ein
     this.wurzel.scale.setScalar(f);
+    if (this.ar?.phase === 'steht') {
+      // Wächst das Tier, weicht es zurück, damit niemand in ihm steht
+      const p = this.wurzel.position,
+        k = this._auge.setFromMatrixPosition(this.kamera.matrixWorld),
+        d = Math.hypot(p.x - k.x, p.z - k.z) || 0.01,
+        m = this.welt.R * f * 0.75 + 0.3;
+      if (d < m) p.set(k.x + ((p.x - k.x) / d) * m, p.y, k.z + ((p.z - k.z) / d) * m);
+    }
     this.licht(this.welt.R, f, this.welt.raum === 'wasser');
+    this.hoer.arGroesse?.(f);
   }
-  hierher(vorn) {
-    const K = this.kamera,
-      d = new V(0, 0, -1).applyQuaternion(K.quaternion),
-      w = this.welt.R * this.wurzel.scale.x;
-    let a = Math.max(0.9, w * 1.45 + 0.5);
-    const p = K.position,
-      f = Math.hypot(d.x, d.z) || 1;
-    if (!vorn && d.y < -0.08) a = Math.min((p.y / -d.y) * f, 40);
-    this.wurzel.position.set(p.x + (d.x / f) * a, 0, p.z + (d.z / f) * a);
-    this.licht(this.welt.R, this.wurzel.scale.x, this.welt.raum === 'wasser');
-  }
-  stopAR(still) {
+  stopAR() {
     const a = this.ar;
     this.ar = null;
+    this.arLauf = null;
     a?.ende?.();
+    this.ring?.removeFromParent();
+    if (this.draussen) {
+      if (this.welt !== this.draussen) this.welt?.ende();
+      this.welt = this.draussen;
+      this.welt.gruppe.visible = true;
+      this.draussen = null;
+    }
     if (!this.umgebung) return;
     this.umgebung.kulisse.visible = true;
     this.umgebung.schatten.visible = false;
@@ -897,7 +1085,9 @@ export class Buehne {
     this.kamera.near = R * 0.01;
     this.kamera.far = this.umgebung.rr * 3.2;
     this.kamera.fov = 42;
+    this.umgebung.schatten.scale.setScalar(R * 2.4);
     this.licht(R, 1, this.welt.raum === 'wasser');
+    this.wetterAn();
     this.gross();
     this.laufe();
   }

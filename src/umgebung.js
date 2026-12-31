@@ -385,7 +385,13 @@ export async function teil(id) {
   })());
 }
 // Felsen und Totholz: unten vom Boden eingestaubt, oben bemoost – so sitzen sie im Gelände statt darauf
-export const steinU = { uErde: { value: new THREE.Color() }, uMoos: { value: new THREE.Color() }, uMo: { value: 0 } };
+export const steinU = {
+  uErde: { value: new THREE.Color() },
+  uMoos: { value: new THREE.Color() },
+  uMo: { value: 0 },
+  uSchnee: wind.uSchnee,
+  uNass: wind.uNass,
+};
 function stein(m, id) {
   m = m.clone();
   m.metalness = 0;
@@ -405,12 +411,14 @@ function stein(m, id) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vWp;varying vec3 vWn;uniform vec3 uErde,uMoos;uniform float uMo;${RAUSCH}`
+        `#include <common>\nvarying vec3 vWp;varying vec3 vWn;uniform vec3 uErde,uMoos;uniform float uMo,uSchnee,uNass;${RAUSCH}`
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-float gl=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,uErde*(.35+gl*2.6),.45);float ra=rau(vWp.xz*2.3+vWp.y*1.7)*.6+rau(vWp.xz*9.+vWp.y*6.)*.4;diffuseColor.rgb=mix(diffuseColor.rgb,uErde*(.3+.35*ra),(1.-smoothstep(.0,.34,vWp.y-ra*.16))*.75);diffuseColor.rgb=mix(diffuseColor.rgb,uMoos*(.35+gl*2.4+ra*.4),smoothstep(.35,.85,vWn.y+ra*.7-.35)*uMo);`
+float gl=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,uErde*(.35+gl*2.6),.45);float ra=rau(vWp.xz*2.3+vWp.y*1.7)*.6+rau(vWp.xz*9.+vWp.y*6.)*.4;diffuseColor.rgb=mix(diffuseColor.rgb,uErde*(.3+.35*ra),(1.-smoothstep(.0,.34,vWp.y-ra*.16))*.75);diffuseColor.rgb=mix(diffuseColor.rgb,uMoos*(.35+gl*2.4+ra*.4),smoothstep(.35,.85,vWn.y+ra*.7-.35)*uMo*(1.-uSchnee));diffuseColor.rgb*=1.-.33*uNass;
+// Schneehaube mit unruhigem Rand
+if(uSchnee>0.){float sn=max(smoothstep(.3,.52,vWn.y+(ra-.5)*.55),(1.-smoothstep(.02,.2,vWp.y-ra*.2))*.8);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6,.64,.69)*(.92+.12*ra),sn*uSchnee);}`
       );
   };
   m.customProgramCacheKey = () => 'stein';

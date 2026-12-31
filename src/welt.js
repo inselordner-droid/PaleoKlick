@@ -19,6 +19,8 @@ const winkel = a => {
   a %= 2 * PI;
   return a > PI ? a - 2 * PI : a < -PI ? a + 2 * PI : a;
 };
+// Nach einer Jagd ruht der Jäger so viel länger, damit die Welt nicht nur aus Hetzen besteht
+const PAUSE = 1.8;
 export const FUTTER = { fleisch: 'Fleisch', pflanze: 'Pflanzen', fisch: 'Fisch' };
 export const mag = (a, f) => a.kost === 'alles' || (a.kost === 'pflanzen' ? f === 'pflanze' : f !== 'pflanze');
 
@@ -48,6 +50,9 @@ export const trupp = (a, arten = 1) => {
   if (arten === 2) return [a.laenge > 18 ? 2 : 3, jung * 2];
   return arten < 5 ? [2, jung] : [1, jung];
 };
+
+// Beute, die von selbst dazukommt: ein kleiner Trupp, damit der Jäger die Hauptfigur bleibt
+const beuteTrupp = a => (a.herde ? (a.raum === 'wasser' ? [3, 0] : [2, a.laenge < 10 ? 1 : 0]) : [1, 0]);
 
 class Wesen {
   constructor(welt, art, modell, s, jung) {
@@ -207,7 +212,7 @@ class Wesen {
       nass = this.amph && W.gelaende && Math.random() < 0.6;
     for (let i = 0; i < 14; i++) {
       const a = zuf(0, 2 * PI),
-        r = Math.sqrt(Math.random()) * W.R * 0.8;
+        r = Math.sqrt(Math.random()) * W.R * (W.ar && W.wesen.length === 1 ? 0.3 : 0.8);
       this.ziel.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       // Mitglieder einer Gruppe bleiben beieinander
       const L = this.mutter || (this.leit !== this && this.leit);
@@ -313,7 +318,7 @@ class Wesen {
       let best = null,
         bd = 1e9;
       for (const f of W.futter) {
-        if (f.weg || !f.liegt || (f.wer && f.wer !== this) || !mag(a, f.art) || W.tiefe(f.pos.x, f.pos.z) > this.watet) continue;
+        if (f.weg || !f.liegt || (f.wer && f.wer !== this && f.wer.zustand === 'futter' && f.wer.happen === f && !jagt(a, f.wer.art)) || !mag(a, f.art) || W.tiefe(f.pos.x, f.pos.z) > this.watet) continue;
         const d = f.pos.distanceTo(this.pos) - this.r;
         // Wer aus der Gruppe am nächsten steht, holt es sich
         if (this.leit && !f.wer && W.wesen.some(o => o.leit === this.leit && o !== this && o.zustand === 'frei' && !(o.sperr > 0) && o.pos.distanceTo(f.pos) < (d + this.r) * 0.75)) continue;
@@ -506,7 +511,7 @@ class Wesen {
       if (jagt(von.art, this.art) && von.opfer === this) {
         this.entkommen = 14;
         this.setze_('flucht', { feind: von });
-        von.satt = von.art.rudel ? 16 : 22;
+        von.satt = PAUSE * (von.art.rudel ? 16 : 22);
         von.hunger = 0;
         von.opfer = null;
         von.setze_('frei', { dauer: 3, ruhe: 1 });
@@ -517,13 +522,13 @@ class Wesen {
         if (von.art.rudel)
           for (const o of this.welt.wesen)
             if (o.art === von.art) {
-              o.satt = 16;
+              o.satt = PAUSE * 16;
               o.hunger = 0;
               o.opfer = null;
               o.setze_('frei', { dauer: 3 });
             }
       } else {
-        this.satt = 26;
+        this.satt = PAUSE * 26;
         this.opfer = null;
         this.hunger = 0;
         this.setze_('flucht', { feind: von });
@@ -1033,11 +1038,19 @@ class Wesen {
     if (d < kon * 1.12 && Math.abs(winkel(Math.atan2(o.pos.x - this.pos.x, o.pos.z - this.pos.z) - this.gier)) < 0.55 && this.sperr <= 0)
       this.beiss(o, a.masse < o.art.masse * 0.5 ? 0.7 : 1, 1.25);
     if (this.t > 26) {
-      this.satt = 12;
+      this.satt = PAUSE * 12;
       this.hunger = 0.2;
       this.setze_('frei', { dauer: 4, ruhe: 1 });
       W.melde(`${this.nenn()} gibt die Jagd auf`);
       this.opfer = null;
+      // Gibt einer auf, ruht das ganze Rudel
+      if (a.rudel)
+        for (const o of W.wesen)
+          if (o.art === a && o !== this) {
+            o.satt = PAUSE * zuf(12, 15);
+            o.opfer = null;
+            if (o.zustand === 'jagen' || o.zustand === 'angriff') o.setze_('frei', { dauer: 4 });
+          }
     }
   }
   beiss(o, stark, d) {
@@ -1095,7 +1108,7 @@ class Wesen {
       this.lenke(t1.clone(), this.vg * 1.6, dt);
     } else this.halt(dt, o.pos);
     if (this.t > 30 && this.zustand === 'jagen') {
-      this.satt = 14;
+      this.satt = PAUSE * 14;
       this.hunger = 0;
       this.setze_('frei', { dauer: 3, ruhe: 1 });
     }
@@ -1314,7 +1327,7 @@ class Wesen {
       h = mix(this.boden_() + o.L * 0.1, this.hoch, weich(this.maulZ, R * 0.4, d));
       if (d < o.r + this.maulZ && this.sperr <= 0) this.beiss(o, 1, 0.7);
       if (this.t > 16) {
-        this.satt = 15;
+        this.satt = PAUSE * 15;
         this.setze_('frei');
       }
     }
@@ -1408,7 +1421,7 @@ class Wesen {
         const d = o.pos.distanceTo(this.pos);
         if (d < o.r + this.maulZ && this.sperr <= 0) this.beiss(o, 1, 1);
         if (this.t > 22) {
-          this.satt = 14;
+          this.satt = PAUSE * 14;
           this.hunger = 0;
           this.setze_('frei');
           W.melde(`${this.nenn()} gibt die Jagd auf`);
@@ -1606,15 +1619,16 @@ export class Welt {
   spaeter(s, fn) {
     this.warte.push([this.zeit + s, fn]);
   }
-  async bevoelkern(ids, fort) {
+  async bevoelkern(ids, fort, dazu = []) {
     // ids: ['tyrannosaurus',…]
     const arten = ids.map(i => TIER[i]),
       max = Math.max(...arten.map(a => a.laenge));
-    const gruppen = arten.map(a => trupp(a, arten.length)),
+    const gruppen = arten.map(a => (this.ar ? [1, 0] : dazu.includes(a.id) ? beuteTrupp(a) : trupp(a, arten.length))),
       n = arten.reduce((s, a, i) => s + ((gruppen[i][0] + gruppen[i][1] * 0.4) * a.laenge) / max, 0),
       viele = gruppen.some(g => g[0] > 1);
     // Herden brauchen Platz zum Ziehen und Rennen
     this.R = kl(Math.max(max * 1.25, (viele ? (max > 18 ? 1.2 : 1.4) : 1.05) * max * Math.pow(Math.max(n, arten.length), 0.4), 3 * Math.min(max, 0.6)), max * 1.25, 62);
+    if (dazu.length) this.R = Math.min(this.R, max * (arten.length > 2 ? 2 : 1.75));
     this.H = Math.max(max * 0.75, this.R * 0.5);
     let i = 0;
     this.vergroessert = [];
@@ -1663,7 +1677,7 @@ export class Welt {
     }
     if (this.raum === 'land') {
       this.stelleAuf();
-      if (arten.some(a => a.kost !== 'pflanzen' && a.masse < 60)) this.kleintiere = new Kleintiere(this, 6);
+      if (!this.ar && arten.some(a => a.kost !== 'pflanzen' && a.masse < 60)) this.kleintiere = new Kleintiere(this, 6);
     }
   }
   wirf(art, von, nach) {

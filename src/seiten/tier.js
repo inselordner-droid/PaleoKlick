@@ -118,7 +118,7 @@ const tafel = t => `
     </button>
     <button class="btn vor" id="h-lesen" aria-label="Vorlesen">${I.sprich}</button>
   </div>
-  <button class="btn gross" id="h-echt">${I.ar}<span>In echt</span></button>`;
+  <button class="btn gross" id="h-echt">${I.berge}<span>In seine Welt</span></button>`;
 
 export async function zeigeTier(id, era = S.era) {
   const t = TIER[id];
@@ -146,7 +146,7 @@ export async function zeigeTier(id, era = S.era) {
     S.B.holoVergleich(v);
   };
   $('#h-lesen').onclick = e => vorlesen(e.currentTarget, `${t.name}. ${t.satz} ${t.fakten.join(' ')}`);
-  $('#h-echt').onclick = () => zeigeBuehne([id], S.era, true);
+  $('#h-echt').onclick = () => zeigeBuehne([id], S.era);
   K.klangbett(t.raum === 'wasser' ? 'unterwasser' : 'zeitalter/' + S.era, 0.16);
   const fertig = lade([id]);
   rand();

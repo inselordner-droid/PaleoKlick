@@ -305,6 +305,10 @@ export class Bewegung {
     this.takt = 1 / Math.sqrt(Math.max(this.H, 0.04)); // Eigenfrequenz
   }
   // Manche Modelle stehen mit gebogenem Schwanz oder gedrehtem Hals da. Das wird vorab ausgerichtet, damit Bewegungen in der Mitte beginnen.
+  kopfRichtung() {
+    const e = this.kopfTip !== undefined && this.k[this.kopfTip];
+    return e ? e.r.clone().sub(this.k[this.kopf].r) : new V3();
+  }
   richteAus(kette, knick) {
     const aus = [],
       vor = new Q4();
@@ -313,7 +317,7 @@ export class Bewegung {
       lang = 0;
     const teile = kette.flatMap(i => {
       const j = this.k[i],
-        d = j.tip.clone();
+        d = i === this.kopf ? this.kopfRichtung() : j.tip.clone(); // beim Kopf zählt die Schnauze, nicht das erste Kind (oft ein Auge)
       if (!j.kinder.length || d.lengthSq() < 1e-10) return [];
       lang += d.length();
       schief += d.x;
@@ -1066,18 +1070,34 @@ export class Bewegung {
       H = this.hals,
       n = H.length;
     let by = 0,
-      bx = 0;
+      bx = 0,
+      br = 0;
     if (z.blick && w.reich < 0.5) {
       this.zuModell(z.blick, a1).sub(this.k[this.kopf].mp.lengthSq() ? this.k[this.kopf].mp : this.k[this.kopf].r);
       by = kl(Math.atan2(a1.x, a1.z), -1.15, 1.15);
       bx = kl(-Math.atan2(a1.y, Math.hypot(a1.x, a1.z)), -0.6, 0.6) * 0.7;
     } else if (geht < 0.4) {
-      const s = this.zeit * 0.22;
-      by = (Math.sin(s * 1.3) + Math.sin(s * 2.9 + 2)) * 0.16;
-      bx = Math.sin(s * 1.9) * 0.05;
+      // Umsehen: Der Kopf wandert zu wechselnden Punkten, dazwischen immer wieder geradeaus
+      const S = (this.schau ||= { t: 1.5, by: 0, bx: 0, br: 0 });
+      if ((S.t -= dt) < 0) {
+        const r = Math.random,
+          weg = r() < 0.65,
+          m = this.typ === 'mensch' ? 0.6 : 1;
+        S.by = weg ? (r() < 0.5 ? -1 : 1) * mix(0.25, 0.95, r()) * m : 0;
+        S.bx = weg ? mix(-0.5, 0.32, r()) * m : 0;
+        S.br = weg ? (r() - 0.5) * 0.3 : 0;
+        S.t = mix(1.8, 4.5, r()) * (weg ? 1 : 0.8) * (1 + 0.5 * this.schwer);
+      }
+      const s = this.zeit * 0.22,
+        ruhig = 1 - geht / 0.4;
+      by = S.by * mix(0.4, 1, ruhig) + (Math.sin(s * 1.3) + Math.sin(s * 2.9 + 2)) * 0.04;
+      bx = S.bx * mix(0.4, 1, ruhig) + Math.sin(s * 1.9) * 0.04;
+      br = S.br * ruhig;
     }
-    w.by = nah(w.by, by + kl(w.w, -1.2, 1.2) * 0.28, 3.2, dt);
-    w.bx = nah(w.bx, bx, 3, dt);
+    w.br = nah(w.br || 0, br, 2.6, dt);
+    const flink = mix(4.2, 2.1, kl(this.schwer));
+    w.by = nah(w.by, by + kl(w.w, -1.2, 1.2) * 0.28, z.blick ? 3.2 : flink, dt);
+    w.bx = nah(w.bx, bx, z.blick ? 3 : flink, dt);
     const teil = n ? 0.62 / n : 0,
       langs = this.halsL > this.H * 1.6,
       fh = this.fhs;
@@ -1099,7 +1119,7 @@ export class Bewegung {
       this.kopf,
       (n ? 0.4 : 0.8) * w.bx + p.kopfN - (this.vierbein ? 0 : p.nick * 0.4 * (1 - w.reich)) + vo,
       (n ? 0.38 : 0.8) * w.by + p.kopfG,
-      p.kopfR - p.roll * 0.5
+      p.kopfR - p.roll * 0.5 + w.br
     );
     this.ruessel.forEach((r, i) => {
       if (this.art.id === 'mammut') {
@@ -1117,6 +1137,19 @@ export class Bewegung {
       }
     });
   }
+  // Ist der Kopf im Modell verdreht, klappt der Kiefer um die Querachse dieses Kopfes statt der des Körpers
+  kieferAchse() {
+    if (this._kAchse) return this._kAchse;
+    this._kAchse = AX;
+    const e = this.i.kiefer_t,
+      K = this.k[this.kiefer];
+    if (e === undefined) return AX;
+    const r = this.kopfRichtung().normalize();
+    if (Math.abs(r.x) < Math.abs(r.z) * 0.1) return AX;
+    r.add(this.k[e].r.clone().sub(K.r).normalize());
+    this._kAchse = new V3(r.z, 0, -r.x).normalize();
+    return this._kAchse;
+  }
   kieferHaltung(p) {
     const haut = this.hautKiefer;
     if (this.kiefer === undefined && !haut) return;
@@ -1124,7 +1157,7 @@ export class Bewegung {
     this.w.maul = nah(this.w.maul, kl(p.maul), 22, 0.016);
     const winkel = -zu * (1 - this.w.maul) * (1 - this.clipA * 0.6) + this.w.maul * Math.max(0.04, 0.56 - zu);
     if (haut) return void (haut.value = winkel);
-    this.k[this.kiefer].lq.setFromAxisAngle(AX, winkel);
+    this.k[this.kiefer].lq.setFromAxisAngle(this.kieferAchse(), winkel);
     this.fk(this.kiefer);
   }
   armHaltung(p, s, f, geht) {

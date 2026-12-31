@@ -40,3 +40,9 @@ Danach neu bauen: `npm run build`
 - `node tests/flug.mjs <bild.jpg> pteranodon` zeigt Landung und Start
 - `node tests/koepfe.mjs <bild.png> tyrannosaurus,yi '[{"maul":0},{"maul":1}]'` zeigt Köpfe groß (nach `node tools/build.mjs --dev`)
 - `node tests/ansichten.mjs <ordner>` macht Bilder aller Ansichten
+- `node tests/ar.mjs <ordner> kamera` (auch `slam`) prüft AR mit einem Testbild: zielen, hinstellen, schieben, drehen, skalieren, zurück. `node tests/usdz.mjs alle` prüft die Dateien für Apples AR-Ansicht (nach `node tools/build.mjs --dev`)
+- `node tests/menue.mjs <ordner>` prüft Auswahl, Umgebungswahl und Rückwege
+- Wetter: `src/wetter.js`, welches Wetter an welchem Ort kommt und die Ortsnamen: `src/daten/wetter.js`. Prüfen: `node tests/wetter.mjs`
+- `node tests/jagd.mjs` prüft, ob jeder Jäger passende Beute bekommt und jagt; wer wen mitbringt, steht in `src/daten/beute.js`
+- `node tests/koepfe_gerade.mjs` misst, ob die Köpfe geradeaus schauen
+- `node tests/ortbilder.mjs` erzeugt die Bilder der Umgebungsauswahl neu (`assets/orte`), `node tests/portraets.mjs` die Tierbilder

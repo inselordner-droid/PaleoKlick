@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const dev = process.argv.includes('--dev');
-const ein = ['src/main.js', ...(dev ? ['src/posen.js', 'src/schau.js'] : [])];
-if (!dev) for (const f of ['posen', 'schau']) for (const e of ['.js', '.js.LEGAL.txt']) fs.rmSync('app/' + f + e, { force: true });
+const ein = ['src/main.js', ...(dev ? ['src/posen.js', 'src/schau.js', 'src/usdz.js'] : [])];
+if (!dev) for (const f of ['posen', 'schau', 'usdz']) for (const e of ['.js', '.js.LEGAL.txt']) fs.rmSync('app/' + f + e, { force: true });
 await build({
   entryPoints: ein,
   outdir: 'app',

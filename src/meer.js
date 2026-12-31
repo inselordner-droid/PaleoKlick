@@ -32,9 +32,9 @@ const formen = new Map(), // einmal gerechnete Formen bleiben im Speicher
 
 const farbeAb = (h, r, g, b) => (Math.round((h >> 16) * r) << 16) | (Math.round(((h >> 8) & 255) * g) << 8) | Math.round((h & 255) * b);
 export class Meer extends Umgebung {
-  constructor(tiere) {
+  constructor(tiere, name) {
     super();
-    this.name = meerFuer(tiere);
+    this.name = name || meerFuer(tiere);
     this.klein = new THREE.Group(); // wird auf langsamen Geräten zuerst ausgedünnt
     this.pflanzen.add(this.klein);
   }

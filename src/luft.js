@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 const v = (x = 0, y = 0, z = 0, w = 0) => ({ value: { x, y, z, w } });
 export const LU = { uNa: v(-1e6), uNb: v(), uNc: v(), uNd: v(0, 1, 0), uNe: v(), uNf: v() };
+// Wetter (gesteuert von wetter.js, sonst überall 0). uWx = Dunkelheit, Nebel, Blitz, Richtung des Blitzes · uReg = Regen aufs Wasser · uStimmung = Hitze, Grau, Wärme
+export const WU = { uWx: v(), uReg: { value: 0 }, uStimmung: v() };
 export const LUFT = `uniform vec4 uNa,uNd,uNe;uniform vec3 uNb,uNc,uNf;
 vec3 luftFarbe(vec3 r){float s=max(dot(r,uNd.xyz),0.);return mix(uNb,uNc,clamp(pow(s,7.)*.75+s*s*.25,0.,1.)*uNd.w);}
 vec3 dunst(vec3 c,vec3 r,float d,float a,float b){float y0=max(a,0.),y1=max(b,0.),k=uNa.z,q=(y1-y0)*k,h=abs(q)<.01?exp(-y0*k):(exp(-y0*k)-exp(-y1*k))/q;return mix(c,luftFarbe(r),1.-exp(-uNa.y*d*mix(h,1.,.3)));}

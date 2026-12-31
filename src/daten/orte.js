@@ -333,21 +333,21 @@ export const ORTE = {
     klein: [['gras1', 3], ['farnklein', 2], ['kraut', 1], ['streu', 1]],
     dicht: 0.9, fels: 0.9, rasen: 0.14, laub: [1.12, 1.05, 0.75], luft: 0xfff0c8,
   },
-  // 22 · Eiszeit: Mammutsteppe mit Raureif, goldenem Gras und Tümpel (Bild „steppe“)
+  // 22 · Eiszeit: Mammutsteppe mit Raureif, geschlossener Schneedecke, goldenem Gras und vereistem Tümpel (Bild „steppe“)
   reifsteppe: {
     auge: 0.26,
-    sonne: [120, 24, 0xfff0d6, 3.3],
-    himmel: [0x2f67b4, 0xc6d8e8, 0xffffff, 0.55, 0xf4f8fc],
+    sonne: [120, 24, 0xfff6e8, 3.3],
+    himmel: [0x4379b6, 0xc6d8e8, 0xffffff, 0.55, 0xf4f8fc],
     dunst: [0.35, 0.01],
     fluss: { x: 1.0, b: 0.2, t: 0.35, w: 82, farbe: 0x5b707c, truebe: [0.4, 0.3, 0.28] },
-    boden: { bild: 'wiese', gruen: [0x9c7238, 0xc79a50], erde: 0x6c5a48, fels: 0x8c8a86, fels2: 0x6a6866, wald: 0x8c7450, frost: 1 },
+    boden: { bild: 'schnee', gruen: [0xe8edf2, 0xf7fafb], erde: 0xd8e1e9, fels: 0x8c8a86, fels2: 0x6a6866, wald: 0x9a9484, schnee: 1, halm: 0xd6952e },
     berge: { art: 'huegel', h: 0.06, ab: 0.4, tal: 0 },
     wald: 0.01,
-    baum: [['strauch2', 1]],
-    nah: [['gras1', 9], ['gras2', 5], ['moos', 2]],
+    baum: [['tanne', 1, 0.4]],
+    nah: [['gras1', 9], ['gras2', 4]],
     ufer: [['gras1', 4], ['gras2', 3]],
-    klein: [['moos', 4], ['gras1', 5]],
-    dicht: 2.4, fels: 1.5, rasen: 2, laub: [1.75, 1.3, 0.95], kalt: 1, luft: 0xffffff,
+    klein: [['gras1', 1]],
+    dicht: 1.1, fels: 1.5, rasen: 0.9, menge: 0.65, schnee: 1, laub: [1.5, 1.2, 0.85], kalt: 1, luft: 0xffffff,
   },
 };
 const WO = {

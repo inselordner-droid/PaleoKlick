@@ -1,6 +1,6 @@
 // Gerechnete Landschaft: Tal, Fluss, Berge, Himmel, Wasser und Wald bis zum Horizont. Rezepte in daten/orte.js, alles in echten Metern.
 import * as THREE from 'three';
-import { LU, LUFT, setz } from './luft.js';
+import { LU, LUFT, WU, setz } from './luft.js';
 import { Umgebung, teil, bildTex, rau, rauBild, RAUBILD, steinU } from './umgebung.js';
 import { ORTE } from './daten/orte.js';
 import { wind, WIND, naturMaterial, tiefe } from './natur.js';
@@ -78,6 +78,13 @@ export class Landschaft extends Umgebung {
       U = this.U,
       wl = this.wl;
     let h = (rau(x / (R * 0.42) + 9, z / (R * 0.42)) - 0.5) * this.buckel + (rau(x / (R * 0.13), z / (R * 0.13) + 5) - 0.5) * this.buckel * 0.22;
+    if (W.schnee && r < R * 9) {
+      // Schneewehen: lange, vom Wind gezogene Rücken mit scharfem Kamm
+      const L = kl(R * 0.3, 1.2, 9),
+        k = 1 - Math.abs(2 * rau(x / (L * 2.7) + z / (L * 5) + 1.3, z / L + 4.1) - 1),
+        q = 1 - Math.abs(2 * rau(x / (L * 1.1) + 7.7, z / (L * 0.42) + 2.6) - 1);
+      h += (k * k * k + q * q * 0.16) * Math.min(R * 0.034, 0.6);
+    }
     if (r > R * 1.1) {
       const a = weich(R * 1.1, R * 2.8, r);
       h += a * (fb(x / (R * 2.1) + 7, z / (R * 2.1), 3) - 0.36) * Math.min(R * 0.42, 11);
@@ -149,7 +156,8 @@ export class Landschaft extends Umgebung {
     this.baueHimmel();
     await this.baueBoden();
     if (F) this.baueWasser();
-    this.schwebe(R, Math.min(R * 0.8 + 1.5, 9), W.luft, W.schnee, W.staub || 1);
+    this.schwebe(R, Math.min(R * 0.8 + 1.5, 9), W.luft, false, W.staub || 1);
+    this.hoehenkarte();
     await this.pflanze(rnd, renderer);
     return this;
   }
@@ -176,16 +184,18 @@ export class Landschaft extends Umgebung {
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
-        uniforms: { ...LU, uO: { value: farbe(o).convertLinearToSRGB() }, uWf: { value: farbe(wf).convertLinearToSRGB() }, uWo: { value: wo }, uZ: wind.uZ, uRau: { value: rauBild } },
+        uniforms: { ...LU, ...WU, uO: { value: farbe(o).convertLinearToSRGB() }, uWf: { value: farbe(wf).convertLinearToSRGB() }, uWo: { value: wo }, uZ: wind.uZ, uRau: { value: rauBild } },
         vertexShader: 'varying vec3 vR;void main(){vR=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',
-        fragmentShader: `varying vec3 vR;uniform vec3 uO,uWf;uniform float uWo,uZ;${RAUBILD}${LUFT}
+        fragmentShader: `varying vec3 vR;uniform vec3 uO,uWf;uniform vec4 uWx;uniform float uWo,uZ;${RAUBILD}${LUFT}
 float wk(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=rau(p)*a;p=mat2(1.6,1.2,-1.2,1.6)*p+vec2(3.1,1.7);a*=.5;}return s;}
 void main(){vec3 r=normalize(vR);float y=max(r.y,0.);vec3 hz=luftFarbe(normalize(vec3(r.x,max(r.y,0.)*.4,r.z)));
 vec3 c=mix(hz,uO,1.-pow(1.-min(1.,y*1.25),2.6));
 float s=max(dot(r,uNd.xyz),0.);c+=(uNc-c)*clamp(pow(s,350.)*1.4+pow(s,28.)*.45+pow(s,5.)*.16,0.,1.);
 if(y>.005){vec2 p=r.xz/(y+.11)*1.15+vec2(uZ*.004,0.);float n=wk(p),d=smoothstep(1.02-uWo*.8,1.25-uWo*.62,n+.12*rau(p*9.));
 float n2=wk(p+normalize(uNd.xz+.001)*.16);float hell=clamp(.62+(n-n2)*3.2+.25*(1.-d),0.,1.25);
-vec3 wc=mix(mix(uO,uNb,.55)*.78,uWf,hell);wc=mix(wc,uNc,pow(s,6.)*.5);c=mix(c,wc,d*smoothstep(.0,.16,y)*.93);}
+vec3 wc=mix(mix(uO,uNb,.55)*.78,uWf,hell);wc=mix(wc,uNc,pow(s,6.)*.5);wc=mix(wc,mix(uNb*.62,uNb*1.12,clamp(hell*.8+(n-.5)*.5,0.,1.)),min(1.,uWx.x*1.6))*(1.-.3*uWx.x*(1.-y));c=mix(c,wc,d*smoothstep(.0,.16,y)*.93);}
+c=mix(c,hz,uWx.y*smoothstep(1.1,.0,y));
+if(uWx.z>0.){float w=max(dot(normalize(r.xz+1e-4),vec2(sin(uWx.w),cos(uWx.w))),0.);c+=vec3(.72,.8,.86)*uWx.z*(.16+.6*pow(w,5.)*smoothstep(.75,.05,y));}
 gl_FragColor=vec4(${linear ? 'pow(c,vec3(2.2))' : 'c'},1.);}`,
       });
     return h;
@@ -303,6 +313,8 @@ gl_FragColor=vec4(${linear ? 'pow(c,vec3(2.2))' : 'c'},1.);}`,
         uFelsN: { value: fn },
         uErdT: { value: sf },
         uZ: wind.uZ,
+        uNass: wind.uNass,
+        uHalm: f(B.halm || B.erde),
       };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uni);
@@ -313,7 +325,7 @@ gl_FragColor=vec4(${linear ? 'pow(c,vec3(2.2))' : 'c'},1.);}`,
         .replace(
           '#include <common>',
           `#include <common>
-varying vec3 vW,vNo;varying vec2 vE;uniform vec3 uG1,uG2,uEr,uFe,uFe2,uWa,uGr;uniform float uK,uZ;uniform vec4 uM;uniform sampler2D uFelsT,uFelsN,uErdT;${RAUBILD}
+varying vec3 vW,vNo;varying vec2 vE;uniform vec3 uG1,uG2,uEr,uFe,uFe2,uWa,uGr;uniform vec3 uHalm;uniform float uK,uZ,uNass;uniform vec4 uM;uniform sampler2D uFelsT,uFelsN,uErdT;${RAUBILD}
 const vec3 LH=vec3(.3,.6,.1);float korn(sampler2D t,vec2 u){return dot(texture2D(t,u).rgb,LH)/max(dot(textureLod(t,u,12.).rgb,LH),.02);}
 float gFels,gNass;
 vec2 h2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
@@ -349,21 +361,23 @@ float la=vW.y/uM.y*${/tafel|turm/.test(W.berge.art) ? '34.' : '16.'}+n1*.18+rau(
 vec3 fe=mix(uFe,uFe2,ba)*(.34+.38*fg+.3*fm)*(.6+.4*rau(vec2(p.x+p.y,vW.y*.3)/uM.y*44.)+.16*rau(vec2(p.x-p.y,vW.y*.5)/uM.y*170.));
 gFels=smoothstep(${B.schnee ? '.2,.36' : '.17,.36'},steil+(fg-1.)*.09+(n3-.5)*.08);
 c=mix(c,fe,gFels);
-${B.schnee ? 'c=mix(c,uG2*(.9+.1*kg),smoothstep(.5,.75,no.y+n3*.3-.2)*(1.-gFels*.8)*.9);' : `c=mix(c,gr*.8,gFels*smoothstep(.62,.9,no.y+n3*.45-.16)*${W.staub ? '.2' : '.7'});`}
+${B.schnee ? 'c=mix(c,uG2*(.9+.1*kg),smoothstep(.5,.75,no.y+n3*.3-.2)*(1.-gFels*.8)*.9);' + (B.halm ? 'float hf=rau(p/uM.y*60.)*.5+rau(p/uM.y*210.)*.5;c=mix(c,mix(uFe,uHalm,.5)*.62,smoothstep(.55,.72,hf+steil*.9)*fern*smoothstep(uM.x*2.,uM.x*5.,length(p))*.6);c=mix(c,uHalm*(.5+.5*kg),smoothstep(.56,.8,n2*.5+n3*.35+(1.-n1)*.15+n4*.1)*.34*(1.-fern*.75));' : '') : `c=mix(c,gr*.8,gFels*smoothstep(.62,.9,no.y+n3*.45-.16)*${W.staub ? '.2' : '.7'});`}
 // Ufer: Kies und Sand, am Wasser dunkel und nass
 float tu=vW.y+uM.z;float uf=(1.-smoothstep(uM.z*.35,uM.z*.95,tu+(n3-.5)*uM.z*.55))*(1.-step(90.,vE.x));
-vec3 ki=mix(er*1.05,mix(uFe,uEr,.6)*(.35+.6*fg),smoothstep(.35,.7,n4*.6+n3*.4));c=mix(c,ki,uf*.92);
-gNass=uf*(1.-smoothstep(.0,uM.z*.42,tu+(n4-.5)*uM.z*.2));c*=1.-.5*gNass;
+vec3 ki=mix(er*1.05,mix(uFe,uEr,.6)*(.35+.6*fg),smoothstep(.35,.7,n4*.6+n3*.4));c=mix(c,ki,uf*${B.schnee ? '.3' : '.92'});
+gNass=uf*(1.-smoothstep(.0,uM.z*.42,tu+(n4-.5)*uM.z*.2));c*=1.-.5*gNass;${B.schnee ? '' : 'float rn=uNass*(.75+.25*n3)*(1.-gFels*.35);c*=1.-.33*rn*(1.-gNass);gNass=max(gNass,rn*.62);'}
 if(tu<0.){c=mix(c,uGr*(.45+.55*fg),smoothstep(0.,-uM.z*1.5,tu)*.6);vec2 q=p/S*7.;float ca=abs(sin(q.x*1.3+rau(q*.7+uZ*.35)*5.+uZ*.5))*abs(sin(q.y*1.2+rau(q.yx*.7-uZ*.3)*5.-uZ*.4));c*=1.+.28*pow(1.-ca,7.)*smoothstep(0.,-uM.z,tu);}
 ${B.frost ? 'c=mix(c,vec3(.62,.67,.74)*(.55+.45*kg),clamp(smoothstep(.45,.75,n3*.45+n4*.35+n2*.25)*.36*no.y*(1.-fern*.5),0.,.5));' : ''}
-${B.schnee ? 'c*=.5*(.8+.2*kg)*(.86+.2*n3+.08*n1);' : ''}
+${B.schnee ? 'c*=vec3(.545,.59,.6)*(.8+.2*kg)*(.86+.2*n3+.08*n1);' : ''}
 diffuseColor.rgb=c;`
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(1.,.38,gNass);')
         .replace(
           '#include <normal_fragment_maps>',
           `vec3 nm=texture2D(normalMap,vW.xz/uK).xyz*2.-1.;vec3 fx=texture2D(uFelsN,vW.zy/fk).xyz*2.-1.,fy=texture2D(uFelsN,vW.xz/fk).xyz*2.-1.,fz=texture2D(uFelsN,vW.xy/fk).xyz*2.-1.;
-vec3 zn=mix(vec3(nm.x,0.,-nm.y)*.75*(1.-fern),(vec3(0.,fx.y,fx.x)*tw.x+vec3(fy.x,0.,-fy.y)*tw.y+vec3(fz.x,fz.y,0.)*tw.z)*1.15,gFels);normal=normalize(normal+mat3(viewMatrix)*zn);`
+vec3 zn=mix(vec3(nm.x,0.,-nm.y)*.75*(1.-fern),(vec3(0.,fx.y,fx.x)*tw.x+vec3(fy.x,0.,-fy.y)*tw.y+vec3(fz.x,fz.y,0.)*tw.z)*1.15,gFels);
+${B.schnee ? '// Windrippen im Schnee\nvec2 wr=vec2(p.x+p.y*.35,p.y-p.x*.2)/S*vec2(5.,17.)+n2*2.;float w0=rau(wr);zn+=vec3(w0-rau(wr+vec2(.3,0.)),0.,w0-rau(wr+vec2(0.,.3)))*.42*smoothstep(.35,.7,n3*.5+n1*.5)*(1.-smoothstep(S*2.,S*9.,wd))*(1.-gFels);' : ''}
+normal=normalize(normal+mat3(viewMatrix)*zn);`
         );
     };
     m.customProgramCacheKey = () => 'gelaende-' + this.name;
@@ -393,6 +407,7 @@ vec3 zn=mix(vec3(nm.x,0.,-nm.y)*.75*(1.-fern),(vec3(0.,fx.y,fx.x)*tw.x+vec3(fy.x
       depthWrite: false,
       uniforms: {
         ...LU,
+        ...WU,
         uZ: wind.uZ,
         uRau: { value: rauBild },
         uO: { value: farbe(this.W.himmel[0]).convertLinearToSRGB() },
@@ -407,13 +422,15 @@ vec3 zn=mix(vec3(nm.x,0.,-nm.y)*.75*(1.-fern),(vec3(0.,fx.y,fx.x)*tw.x+vec3(fy.x
       },
       vertexShader:
         'attribute float aT;varying float vT;varying vec3 vW;varying vec4 vS;uniform mat4 uSpM;void main(){vT=aT;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vS=uSpM*w;gl_Position=projectionMatrix*viewMatrix*w;}',
-      fragmentShader: `varying float vT;varying vec3 vW;varying vec4 vS;uniform float uZ,uSpA;uniform vec3 uO,uSo,uM;uniform vec2 uFl;uniform sampler2D uSp;uniform vec4 uWe[10];uniform float uHalb;${RAUBILD}${LUFT}
+      fragmentShader: `varying float vT;varying vec3 vW;varying vec4 vS;uniform float uZ,uSpA;uniform vec3 uO,uSo,uM;uniform vec2 uFl;uniform sampler2D uSp;uniform vec4 uWe[10];uniform float uHalb,uReg;${RAUBILD}${LUFT}
 float we(vec2 p){return rau(p+uFl*uZ*.55)*.5+rau(p*2.1-uFl.yx*uZ*.33+7.)*.3+rau(p*4.7+uFl*uZ*.9+3.)*.2;}
 void main(){if(vT<-.02*uM.y||uHalb>.5)discard;vec3 bl=vW-cameraPosition;float d=length(bl);vec3 r=bl/d;
 vec2 p=vW.xz/uM.x*.6;float e=.22;float h=we(p),hx=we(p+vec2(e,0.)),hz=we(p+vec2(0.,e));float st=.34/(1.+d/uM.x*.018);
 vec3 n=normalize(vec3((h-hx)*st/e*.55,1.,(h-hz)*st/e*.55));
 // Ringe um watende Tiere
 float ring=0.;for(int i=0;i<10;i++){vec4 q=uWe[i];if(q.w<=0.)continue;vec2 v=vW.xz-q.xy;float l=length(v),x=l/q.z;if(x>3.2)continue;float a=q.w*smoothstep(3.2,.9,x);n.xz+=v/max(l,.01)*sin(l/q.z*13.-uZ*5.)*.16*a/(1.+d/uM.x*.018);ring+=a*smoothstep(1.35,.75,x+(h-.5)*.9)*.55;}
+// Regentropfen: kleine Kreise, die aufgehen und verlaufen
+if(uReg>.01){float nah=1./(1.+d/uM.x*.03);for(int k=0;k<3;k++){vec2 q=vW.xz/uM.x*(.8+.4*float(k))+float(k)*3.7,i=floor(q);float z0=fract(sin(dot(i,vec2(12.98,78.23))+float(k))*43758.5),t=uZ*(.8+.5*z0)+z0*9.,a=fract(t);vec2 m=vec2(fract(z0*57.+floor(t)*.37),fract(z0*91.+floor(t)*.61))*.5+.25,v=fract(q)-m;float l=length(v),r=a*.24,w=exp(-pow((l-r)*38.,2.))*(1.-a)*step(fract(z0*13.),uReg);n.xz+=v/max(l,.01)*w*.55*nah;ring+=w*.3*nah;}n.xz+=(rau(vW.xz/uM.x*9.+uZ*3.)-.5)*.1*uReg*nah;}
 n=normalize(n);
 bool drunter=cameraPosition.y<uNa.x;
 if(drunter){float f=pow(clamp(r.y,0.,1.),.7);vec3 c=mix(uNf*1.15,mix(uNb,vec3(1.),.35),smoothstep(.12,.75,f+(h-.5)*.5));gl_FragColor=vec4(truebe(c,d),mix(.97,.6,smoothstep(.2,.8,f)));return;}
@@ -424,6 +441,13 @@ float gl=pow(max(dot(s,uNd.xyz),0.),420.)*2.2+pow(max(dot(s,uNd.xyz),0.),40.)*.1
 float ti=max(vT,0.)/uM.y;float sa=(1.-smoothstep(.0,.42,ti+(h-.5)*.55))*(.4+.6*rau(p*3.+uZ*.4))+smoothstep(.70,.80,h+.05*sin(uZ))*uM.z*.25*smoothstep(3.,.4,ti)*.6+ring;
 float A=clamp(F+gl+sa*.4,0.,1.)*smoothstep(-.02,.12,ti);A=max(A,.06);
 vec3 c=(hi*F+uSo*gl+mix(uNb,vec3(1.),.6)*sa*.5)/max(F+gl+sa*.5,.02);
+${
+        this.W.schnee
+          ? `// Eisrand: vom Ufer her zugefroren und verschneit, in der Mitte offenes Wasser
+float ek=ti+(rau(vW.xz/uM.x*.55)-.5)*.62+(rau(vW.xz/uM.x*1.9)-.5)*.24,ei=1.-smoothstep(.5,.56,ek),sn=smoothstep(.34,.66,rau(vW.xz/uM.x*.9+4.)*.6+rau(vW.xz/uM.x*3.1)*.4+(.32-ek)*.9);
+vec3 ec=mix(mix(uNf,uNb,.62),mix(uNb,vec3(1.),.42)*(.9+.08*rau(vW.xz/uM.x*8.)),sn);ec=mix(ec,vec3(1.),smoothstep(.42,.52,ek)*.18);c=mix(c,ec,ei);A=mix(A,.96,ei);`
+          : ''
+      }
 gl_FragColor=vec4(luft(min(c,1.3),bl),A);}`,
     });
     this.wasser = new THREE.Mesh(g, m);
@@ -876,6 +900,21 @@ gl_FragColor.rgb=luft(gl_FragColor.rgb,bl);}`,
     o.frustumCulled = false;
     this.kulisse.add(o);
   }
+  // Kleine Karte der Spielfläche: Höhe und Trockenheit. Halme, Regenspritzer und Sandfahnen lesen daraus
+  hoehenkarte() {
+    const K = 256,
+      weit = (this.weit = this.R * 1.9 + 8),
+      hk = new Float32Array(K * K * 4);
+    for (let j = 0; j < K; j++)
+      for (let i = 0; i < K; i++) {
+        const x = ((i + 0.5) / K - 0.5) * 2 * weit,
+          z = ((j + 0.5) / K - 0.5) * 2 * weit;
+        hk.set([this.hoehe(x, z), weich(this.U * 0.55, this.U * 1.3, this.ufer(x, z)), 0, 1], (j * K + i) * 4);
+      }
+    const t = (this.karte = new THREE.DataTexture(Uint16Array.from(hk, THREE.DataUtils.toHalfFloat), K, K, THREE.RGBAFormat, THREE.HalfFloatType));
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+  }
   // Niedriger grüner Teppich aus einzelnen Halmen
   rasen(rnd) {
     const W = this.W,
@@ -904,20 +943,9 @@ gl_FragColor.rgb=luft(gl_FragColor.rgb,bl);}`,
     }
     // Die Halme wandern mit der Kamera: ein Teppich, der sich endlos wiederholt und seine Höhe aus einer kleinen Karte liest
     const g = new THREE.InstancedBufferGeometry(),
-      weit = R * 1.9 + 8,
-      K = 256,
-      hk = new Float32Array(K * K * 4),
+      weit = this.weit,
       n = Math.round(24000 * Math.min(1.3, 0.35 + W.rasen * 0.7)),
       O = new Float32Array(n * 4);
-    for (let j = 0; j < K; j++)
-      for (let i = 0; i < K; i++) {
-        const x = ((i + 0.5) / K - 0.5) * 2 * weit,
-          z = ((j + 0.5) / K - 0.5) * 2 * weit;
-        hk.set([this.hoehe(x, z), weich(this.U * 0.55, this.U * 1.3, this.ufer(x, z)), 0, 1], (j * K + i) * 4);
-      }
-    const ht = (this.karte = new THREE.DataTexture(Uint16Array.from(hk, THREE.DataUtils.toHalfFloat), K, K, THREE.RGBAFormat, THREE.HalfFloatType));
-    ht.minFilter = ht.magFilter = THREE.LinearFilter;
-    ht.needsUpdate = true;
     for (let i = 0; i < n; i++) O.set([rnd(), rnd(), rnd() * 6.28, rnd()], i * 4);
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
@@ -931,12 +959,12 @@ gl_FragColor.rgb=luft(gl_FragColor.rgb,bl);}`,
       gross = kl(Math.sqrt(R / 9), 0.35, 2.5) * 0.2,
       uni = (this.halme = {
         uMi: { value: new THREE.Vector2() },
-        uHk: { value: ht },
+        uHk: { value: this.karte },
         uRau: { value: rauBild },
         uTe: { value: new THREE.Vector4(B, weit, gross, kl(R * 0.45, 2.5, 14)) },
-        uC1: col(S ? 0xa8976a : W.boden.gruen[0]),
+        uC1: col(S ? W.boden.halm || 0xa8976a : W.boden.gruen[0]),
         uC2: col(S ? 0xcfc6a6 : W.boden.gruen[1]),
-        uMenge: { value: W.rasen > 0.8 ? 0.3 : W.rasen > 0.3 ? 0.42 : W.rasen > 0.1 ? 0.56 : 0.68 },
+        uMenge: { value: W.menge ? W.menge : W.rasen > 0.8 ? 0.3 : W.rasen > 0.3 ? 0.42 : W.rasen > 0.1 ? 0.56 : 0.68 },
       }),
       m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.6 });
     m.onBeforeCompile = s => {
@@ -957,11 +985,11 @@ vH=position.y;transformed+=wehe(vec3(q.x,0.,q.y),aWind,.9)*gs*2.2;transformed+=v
 vF=mix(uC1,uC2,clamp(n1*.5+n2*.45+iO.w*.35-.1,0.,1.))*(.72+.5*n3);`
         );
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vH;varying vec3 vF;')
-        .replace('#include <color_fragment>', 'diffuseColor.rgb=vF*(.24+.5*vH);')
+        .replace('#include <common>', '#include <common>\nvarying float vH;varying vec3 vF;uniform float uNass;')
+        .replace('#include <color_fragment>', `diffuseColor.rgb=vF*${S ? '(.5+.36*vH)' : '(.24+.5*vH)'}*(1.-.16*uNass);`)
         .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
     };
-    m.customProgramCacheKey = () => 'halme';
+    m.customProgramCacheKey = () => 'halme' + !!S;
     const o = (this.gras = new THREE.Mesh(g, m));
     o.userData.alle = n;
     o.receiveShadow = true;

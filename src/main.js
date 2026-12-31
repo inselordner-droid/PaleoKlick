@@ -17,7 +17,7 @@ function zeige(adresse, zustand) {
   if (!tier && !welt.length && !adresse.has('wahl') && !adresse.has('erde')) return zeigeStart();
   startZu();
   if (tier) zeigeTier(tier.id, zustand.era || tier.era);
-  else if (welt.length) zeigeBuehne(welt, zustand.era || TIER[welt[0]].era);
+  else if (welt.length) zeigeBuehne(welt, zustand.era || TIER[welt[0]].era, adresse.get('ort'));
   else if (adresse.has('wahl')) zeigeWahl();
   else zeigeGlobus();
 }

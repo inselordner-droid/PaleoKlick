@@ -2,6 +2,7 @@
 // Unschärfe in der Ferne, Farbstimmung, feines Korn. Läuft nur in der 3D-Welt, nicht in AR und nicht im Hologramm.
 // Die Szene kommt fertig in Bildschirmfarben an (siehe luft.js), deshalb rechnen alle Schritte damit.
 import * as THREE from 'three';
+import { WU } from './luft.js';
 const H = THREE.HalfFloatType,
   ZIEL = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: H, depthBuffer: false, ...o }),
   VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -43,19 +44,22 @@ gl_FragColor=vec4(clamp(1.-a/12.*2.3,0.,1.),-p.z,0.,1.);}`,
     const SCHARF = 'uniform vec4 uF;float unscharf(float z){return uF.w*max(smoothstep(uF.x,uF.y,z),smoothstep(uF.z,uF.z*.35,z));}';
     this.mWeich = stoff(`${SCHARF}${RAUM}void main(){float m=unscharf(-ort(u).z);vec4 s=vec4(texture2D(tB,u).rgb,1.)*.02;float w=streu(gl_FragCoord.xy)*6.2832;for(int i=0;i<16;i++){float t=sqrt((float(i)+.5)/16.),c=w+float(i)*2.39996;vec2 q=u+vec2(cos(c),sin(c))*uPx*t*6.5*max(m,.15);float k=unscharf(-ort(q).z)+.001;vec3 f=texture2D(tB,q).rgb;s+=vec4(f,1.)*k*(1.+2.*smoothstep(.75,1.,dot(f,vec3(.333))));}gl_FragColor=vec4(s.rgb/s.a,1.);}`, { ...neu(), uF: v(new THREE.Vector4()) });
     this.mEnde = stoff(
-      `uniform sampler2D tS,tL,tW,tR;uniform vec4 uAn;uniform vec3 uTon,uTief;uniform float uZt,uA0;${SCHARF}${RAUM}
-void main(){vec3 c=texture2D(tB,u).rgb;float z=-ort(u).z,d=texture2D(tT,u).x,m=uAn.z>0.?unscharf(z):0.;
+      `uniform sampler2D tS,tL,tW,tR;uniform vec4 uAn;uniform vec3 uTon,uTief;uniform vec4 uStimmung;uniform float uZt,uA0;${SCHARF}${RAUM}
+void main(){float z=-ort(u).z,d=texture2D(tT,u).x;vec2 v=u;
+// Hitze: Die Luft über dem heißen Boden flimmert, je weiter weg, desto mehr
+if(uStimmung.x>.01)v+=vec2(sin(u.y*150.+uZt*5.+sin(u.x*37.+uZt*2.3)*2.),.6*sin(u.x*70.-uZt*3.7+u.y*230.))*.0011*uStimmung.x*smoothstep(.12,1.3,z/uA0)*(d<.99999?1.:.3);
+vec3 c=texture2D(tB,v).rgb;float m=uAn.z>0.?unscharf(z):0.;
 vec3 n=texture2D(tB,u+vec2(uPx.x,0.)).rgb+texture2D(tB,u-vec2(uPx.x,0.)).rgb+texture2D(tB,u+vec2(0.,uPx.y)).rgb+texture2D(tB,u-vec2(0.,uPx.y)).rgb;
 c=max(c+clamp((c-n*.25)*.32,-.06,.06)*(1.-m),0.);
-if(m>.004)c=mix(c,texture2D(tW,u).rgb,smoothstep(0.,.35,m));
-if(uAn.x>0.&&d<.99999){float a=mix(1.,texture2D(tS,u).x,uAn.x*exp(-z/uA0));c*=mix(vec3(a*a*.35+a*.65)*vec3(.98,.99,1.02),vec3(1.),smoothstep(.55,1.05,dot(c,vec3(.3,.6,.1)))*.6);}
+if(m>.004)c=mix(c,texture2D(tW,v).rgb,smoothstep(0.,.35,m));
+if(uAn.x>0.&&d<.99999){float a=mix(1.,texture2D(tS,u).x,uAn.x*exp(-z/uA0-z*uStimmung.w));c*=mix(vec3(a*a*.35+a*.65)*vec3(.98,.99,1.02),vec3(1.),smoothstep(.55,1.05,dot(c,vec3(.3,.6,.1)))*.6);}
 c*=c;c+=texture2D(tL,u).rgb*uAn.y;if(uAn.w>0.)c+=texture2D(tR,u).rgb*uTon*uAn.w;c=sqrt(c);
-float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.08);c=mix(c,c*c*(3.-2.*min(c,1.)),.3);
-c*=mix(uTief,uTon,smoothstep(.08,.75,l));
+float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.08-.22*uStimmung.y-.1*uStimmung.x);c*=mix(vec3(1.),vec3(1.05,1.01,.93),uStimmung.z);c+=(1.-c)*c*.2*uStimmung.x;c=mix(c,c*c*(3.-2.*min(c,1.)),.3);
+c*=mix(uTief,mix(uTon,vec3(.96,.985,.99),uStimmung.y),smoothstep(.08,.75,l));
 vec2 q=u-.5;c*=1.-dot(q,q)*.42;
 c+=(streu(gl_FragCoord.xy+fract(uZt)*97.)-.5)*.018*(1.-l*.6);
 gl_FragColor=vec4(clamp(c,0.,1.),1.);}`,
-      { ...g, tS: v(), tL: v(), tW: v(), tR: v(), uAn: v(new THREE.Vector4()), uTon: v(new THREE.Vector3(1, 1, 1)), uTief: v(new THREE.Vector3(1, 1, 1)), uZt: v(0), uA0: v(1), uF: this.mWeich.uniforms.uF }
+      { ...g, uStimmung: WU.uStimmung, tS: v(), tL: v(), tW: v(), tR: v(), uAn: v(new THREE.Vector4()), uTon: v(new THREE.Vector3(1, 1, 1)), uTief: v(new THREE.Vector3(1, 1, 1)), uZt: v(0), uA0: v(1), uF: this.mWeich.uniforms.uF }
     );
     this.netz = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mEnde);
     this.netz.frustumCulled = false;
